@@ -207,6 +207,39 @@ try {
   await page.keyboard.press('0')
   await page.keyboard.press('c')
   await waitState((w) => w.hits.length === 2 && w.hits.some((h) => h.manual && h.star), 'pin')
+  const visibleIds = async () => {
+    await card.nth(1).waitFor()
+    return page.locator('.capture').evaluateAll((cards) => cards.map((c) => c.dataset.hit))
+  }
+  const originalIds = await visibleIds()
+  const order = filterDialog.getByLabel('排列顺序')
+  await filter.click()
+  await order.selectOption('reverse')
+  await btn('应用筛选').click()
+  const reversed = originalIds.toReversed()
+  assert.deepEqual(await visibleIds(), reversed)
+  await btn('找人').click()
+  await btn('清除筛选').click()
+  assert.deepEqual(await visibleIds(), reversed)
+
+  // Only the automatic capture has this note, so neither condition alone gives an empty list.
+  await btn('其他复查状态').click()
+  await btn('手动记录').click()
+  await filter.click()
+  await order.selectOption('clock')
+  await filterDialog.getByPlaceholder('例如 北门、红色雨衣').fill('合成红车')
+  await btn('应用筛选').click()
+  await btn('清除筛选').click()
+  assert.deepEqual(await visibleIds(), originalIds)
+  await filter.click()
+  assert.equal(await order.inputValue(), 'clock')
+  await btn('全部重置').click()
+  await filter.click()
+  assert.equal(await order.inputValue(), 'source')
+  await btn('取消').click()
+  assert.deepEqual((await state()).hits.map((h) => h.id).sort(), originalIds.toSorted())
+  assert.equal(await sha(original), fp)
+  console.log('OK clear single and combined filters, preserve ordering, reset all')
   await page.keyboard.press('2')
   await waitState(
     (w) => w.projects[0].view.target.includes(3) && !w.projects[0].view.selected,
@@ -262,9 +295,46 @@ try {
   await second.picker([relocated])
   assert.equal((await relink()).sha, fp)
   assert.equal(await isThere(), true)
+
+  // An empty review list can still contain captures in the dismissed view.
+  await second.page.locator('.target-line').getByRole('button', { name: '全部' }).click()
+  await second.btn('批量选择').click()
+  await second.btn('全选').click()
+  await second.btn('排除').click()
+  const allDismissed = second.page.getByRole('heading', { name: '抓拍均已排除' })
+  await allDismissed.waitFor()
+  await second.page.locator('.target-line button[title^="筛选与排序"]').click()
+  await second.page.getByLabel('排列顺序').selectOption('reverse')
+  await second.btn('应用筛选').click()
+  await second.btn('找车').click()
+  await second.btn('清除筛选').click()
+  await allDismissed.waitFor()
+  await second.btn('查看已排除').click()
+  await second.page.locator('.active-filters').getByRole('button', { name: '倒序' }).waitFor()
+  const dismissed = second.page.locator('.capture')
+  await dismissed.nth(1).waitFor()
+  assert.deepEqual(
+    await dismissed.evaluateAll((cards) => cards.map((c) => c.dataset.hit).sort()),
+    current.hits.map((h) => h.id).sort(),
+  )
+  assert.deepEqual(
+    (await second.state()).hits,
+    current.hits.map((h) => ({ ...h, dismissed: true })),
+  )
+  await second.page.locator('.tab-line').getByRole('button', { name: '全部' }).click()
+  console.log('OK all captures dismissed, clear filters and inspect without restoring')
+
   await second.app.evaluate(({ dialog }) => {
     dialog.showMessageBox = async () => ({ response: 1 })
   })
+  // Leave only the parked car, with no captures to recover.
+  await second.page.locator('.file-row').first().getByRole('button', { name: '录像操作' }).click()
+  await second.btn('移除记录').click()
+  await second.page.getByText('在已分析范围内未检出移动人车').waitFor()
+  await second.btn('找人').click()
+  assert.equal((await second.state()).hits.length, 0)
+  assert.equal(await second.btn('清除筛选').count(), 0)
+  await second.btn('回看原片').waitFor()
   assert.ok(await second.page.evaluate((id) => window.omni.remove(id), projectId))
   assert.equal((await second.state()).projects.length, 0)
   assert.equal(await sha(relocated), fp)

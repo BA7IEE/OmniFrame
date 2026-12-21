@@ -278,7 +278,7 @@ function EmptyResults() {
     f.source
   )
   const reset = filters ? (
-    <button className="soft" onClick={d.clearFilters}>
+    <button className="soft" onClick={() => d.clearFilters(f.order)}>
       清除筛选
     </button>
   ) : null
@@ -328,20 +328,31 @@ function EmptyResults() {
         {fault?.error || '仅保留已分析部分的结果。'}
       </Blank>
     )
+  const replay = (
+    <button className="soft" onClick={() => d.controller.current?.toggle()}>
+      <Play />
+      回看原片
+    </button>
+  )
+  if (d.data.hits.length && d.data.hits.every((h) => h.dismissed))
+    return (
+      <Blank
+        icon={<EyeOff size={32} />}
+        heading="抓拍均已排除"
+        actions={
+          <>
+            <button className="soft" onClick={() => d.change({ mode: 'dismissed' }, true)}>
+              查看已排除
+            </button>
+            {replay}
+          </>
+        }
+      >
+        这些抓拍仍保留在本任务中，可在「已排除」中查看或恢复。
+      </Blank>
+    )
   return (
-    <Blank
-      icon={<Video size={34} />}
-      heading="在已分析范围内未检出移动人车"
-      actions={
-        <>
-          <button className="soft" onClick={() => d.controller.current?.toggle()}>
-            <Play />
-            回看原片
-          </button>
-          {reset}
-        </>
-      }
-    >
+    <Blank icon={<Video size={34} />} heading="在已分析范围内未检出移动人车" actions={replay}>
       静止、被遮挡或短暂出现的目标可能未被检出，请结合原片确认。
     </Blank>
   )
