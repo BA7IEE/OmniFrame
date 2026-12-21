@@ -21,6 +21,7 @@ def model_for(job):
         _model = Detector(*config)
         _config = config
     _model.previous = _model.last_time = None
+    _model.turn = job.get("turn",0)
     return _model
 
 
@@ -46,7 +47,10 @@ def checkpoint(path, on_row):
 
 
 def run(job, send):
-    with Photographs(job["path"], job["folder"], send) as photos:
+    turn = job.get("turn", 0)
+    if turn not in (0,90,180,270):
+        raise MediaError("画面方向无效。")
+    with Photographs(job["path"], job["folder"], send, turn) as photos:
         process(job, send, photos)
 
 
@@ -73,6 +77,8 @@ def process(job, send, photos):
     send("hash", sha=digest)
     manifest = folder / "input.json"
     params = {"v": 1, "source": digest, "rate": rate}
+    if job.get("turn"):
+        params["turn"] = job["turn"]
     if manifest.exists():
         if json.loads(manifest.read_text("utf8")) != params:
             raise MediaError("进度与所选录像不符，请重新建立任务。")

@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ github.ref }}
+  group: desktop-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -28,7 +28,7 @@ jobs:
             title: macOS-Apple-Silicon
             executable: release/万帧 OmniFrame.app/Contents/MacOS/OmniFrame
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 35
+    timeout-minutes: 45
     env:
       PYTHONUTF8: '1'
       ORT_DISABLE_TELEMETRY: '1'
@@ -71,15 +71,23 @@ jobs:
         env:
           OMNI_TEST_EXECUTABLE: ${{ github.workspace }}/${{ matrix.executable }}
         run: npm run test:desktop
-      - name: Exercise packaged executable with real recordings
-        env:
-          OMNI_TEST_EXECUTABLE: ${{ github.workspace }}/${{ matrix.executable }}
-        run: |
-          python scripts/footage.py && node tests/real.mjs
       - name: Check real street footage and dense crowds
+        id: street
         env:
           OMNI_TEST_EXECUTABLE: ${{ github.workspace }}/${{ matrix.executable }}
         run: python scripts/footage.py --street && node tests/real.mjs --street
+      - name: Retain only numeric observations of the public crowd sample on failure
+        if: failure() && steps.street.outcome == 'failure' && github.event_name == 'push' && hashFiles('build/public-trace/shibuya.ndjson') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Public-crowd-${{ matrix.title }}-${{ github.run_number }}
+          path: build/public-trace/shibuya.ndjson
+          retention-days: 1
+      - name: Exercise packaged executable with real recordings
+        if: '!cancelled() && (steps.street.outcome == ''success'' || steps.street.outcome == ''failure'')'
+        env:
+          OMNI_TEST_EXECUTABLE: ${{ github.workspace }}/${{ matrix.executable }}
+        run: python scripts/footage.py && node tests/real.mjs
       - name: Verify archive and compute checksum
         run: python scripts/archive.py ${{ matrix.platform }}
       - name: Retain verified build

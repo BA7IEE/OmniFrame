@@ -2,7 +2,7 @@ import { app, dialog, shell, type BrowserWindow } from 'electron'
 import { availableParallelism } from 'node:os'
 import { join, basename } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { stat, realpath, open, mkdir, writeFile, rm, unlink, copyFile } from 'node:fs/promises'
+import { stat, realpath, open, mkdir, writeFile, rm, unlink } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { Library } from './store'
 import { Queue } from './queue'
@@ -143,6 +143,9 @@ export class Service {
       this.scanning = undefined
     }
   }
+  thumbnail(id: string) {
+    return this.draft.get(id)?.poster
+  }
   private async add(options: Parameters<Methods['import']>[0]) {
     const { ids, rate, target } = options
     if (!validLabels(target) || ![0, 2, 5, 10].includes(rate)) throw Error('分析参数有误')
@@ -162,8 +165,14 @@ export class Service {
         const pending = this.draft.get(id)
         if (!pending?.meta || pending.error || paths.has(dictKey(pending.path))) continue
         const { poster, ...file } = pending
+        const turn = options.turns?.[id] ?? 0
+        if (![0, 90, 180, 270].includes(turn)) throw Error('画面方向无效')
+        const meta = { ...pending.meta }
+        if (turn % 180) [meta.width, meta.height] = [meta.height, meta.width]
         const source: Source = {
           ...file,
+          meta,
+          turn,
           alias: '',
           batch: project.id,
           rate,
@@ -344,10 +353,19 @@ export class Service {
       const key = randomUUID()
       const path = join(this.db.folder(id), key + '.jpg')
       let t = at
-      await worker({ op: 'snapshot', path: s.path, at, out: path }, (m) => {
-        if (m.type === 'saved') t = m.at
-      })
-      await copyFile(path, join(this.db.folder(id), key + '.small.jpg'))
+      await worker(
+        {
+          op: 'snapshot',
+          path: s.path,
+          at,
+          out: path,
+          turn: s.turn,
+          thumbnail: join(this.db.folder(id), key + '.small.jpg'),
+        },
+        (m) => {
+          if (m.type === 'saved') t = m.at
+        },
+      )
       const hit: Hit = {
         key,
         id: id + ':' + key,

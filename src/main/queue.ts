@@ -52,6 +52,7 @@ export class Queue {
           op: 'analyze',
           path: s.path,
           rate: s.rate,
+          turn: s.turn,
           sha: s.sha,
           folder: dir,
           known,

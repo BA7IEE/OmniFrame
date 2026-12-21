@@ -46,5 +46,14 @@
     "url": "https://upload.wikimedia.org/wikipedia/commons/7/70/Street_traffic.webm",
     "frames": 1050,
     "sha256": "e5facb24baf755f0c1193999d823e99f6032661ad2bdef5cc28cc1cbbfde03e2"
+  },
+  {
+    "set": "street",
+    "dir": "street",
+    "name": "motorcycle.webm",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/4/4a/A_bike-man(a_motorcycle_rider)_with_his_passenger_climbing_on_and_taking_her_to_her_destination_VP8.webm",
+    "turn": 90,
+    "frames": 205,
+    "sha256": "6d8b9949c455f4b9d2c699b116bdf42d92cce156933b2b4edf30dd8e0db5af8c"
   }
 ]

@@ -22,6 +22,7 @@ import {
 import { useDesk } from './studio'
 import { api, cn, IconButton, Popover, useWidth } from './common'
 import { percent, posterURL, time, shortTitle, folderOf } from '../shared/logic'
+import { turnStyle } from './common'
 import { states, type Source } from '../shared/types'
 
 export function SourceMenu({ s }: { s: Source }) {
@@ -232,7 +233,7 @@ export function Library() {
                   title={f.path + '\n' + states[f.status] + (f.error ? '　' + f.error : '')}
                 >
                   <div className="file-preview">
-                    <img src={posterURL(f)} alt="" />
+                    <img src={posterURL(f)} alt="" style={turnStyle(f.turn, 1.46)} />
                     <span>{time(f.meta?.duration || 0, false, false)}</span>
                     {f.status === 'running' && <i style={{ width: pct + '%' }} />}
                   </div>

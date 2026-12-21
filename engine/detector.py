@@ -35,6 +35,7 @@ class Detector:
         self.mean = np.float32([.485, .456, .406])
         self.sd = np.float32([.229, .224, .225])
         self.size = None
+        self.turn = 0
         self.previous = None
         self.last_time = None
         self.accelerated = None
@@ -69,8 +70,9 @@ class Detector:
 
     def scale(self, frame):
         image = frame.to_ndarray(format="rgb24")
-        if frame.rotation % 360:
-            image = np.rot90(image, frame.rotation // 90)
+        rotation = frame.rotation - self.turn
+        if rotation % 360:
+            image = np.rot90(image, rotation // 90)
         h, w = image.shape[:2]
         if self.size != (w, h):
             self.size = (w, h)

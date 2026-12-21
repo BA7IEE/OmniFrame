@@ -29,7 +29,8 @@ def convert(job, send):
         video_out = dest.add_stream("libx264", rate=rate)
         video_out.codec_context.pix_fmt = "yuv420p"
         w, h = video.codec_context.width, video.codec_context.height
-        if job.get("rotation", 0) % 180:
+        turn = job.get("turn",0)
+        if (job.get("rotation", 0) - turn) % 180:
             w, h = h, w
         factor = min(1., job.get("limit", max(w,h)) / max(w,h))
         video_out.codec_context.width, video_out.codec_context.height = max(2,int(w*factor)//2*2), max(2,int(h*factor)//2*2)
@@ -65,8 +66,8 @@ def convert(job, send):
                 if pts <= last:
                     continue
                 last = pts
-                if frame.rotation % 360:
-                    frame = av.VideoFrame.from_image(still(frame))
+                if (frame.rotation - turn) % 360:
+                    frame = av.VideoFrame.from_image(still(frame, turn=turn))
                 img = frame.reformat(width=video_out.codec_context.width, height=video_out.codec_context.height,format="yuv420p")
                 img.pts = pts
                 img.time_base = CLOCK

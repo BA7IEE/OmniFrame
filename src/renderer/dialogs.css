@@ -184,6 +184,32 @@ kbd {
 .draft-row:hover {
   background: var(--soft);
 }
+.draft-choice {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  cursor: pointer;
+  min-height: 100%;
+  min-width: 0;
+}
+.draft-picture {
+  flex: 0 0 64px;
+  aspect-ratio: 16/9;
+  background: #080e17;
+  border-radius: 4px;
+  position: relative;
+  overflow: hidden;
+}
+.draft-picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  position: absolute;
+  inset: 0;
+}
+.draft-rotate {
+  flex: none;
+}
 .draft-row strong,
 .draft-row small {
   display: block;
@@ -298,11 +324,20 @@ kbd {
   gap: 14px;
   margin-bottom: 16px;
 }
-.detail-file img {
+.detail-poster {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  background: #080e17;
   width: 134px;
   aspect-ratio: 16/9;
   object-fit: cover;
   border-radius: 7px;
+}
+.detail-poster img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 .detail-file strong {
   overflow-wrap: anywhere;
@@ -368,6 +403,13 @@ kbd {
   border-bottom: 1px solid var(--line);
 }
 .check-option strong {
+  font-weight: 500;
+}
+.check-option.nested {
+  margin-left: 26px;
+}
+.check-option.nested strong {
+  font-size: 12px;
   font-weight: 500;
 }
 .check-option span {

@@ -6,7 +6,7 @@
 import { start, output, delay } from './harness.mjs'
 import { strict as assert } from 'node:assert'
 import { createHash } from 'node:crypto'
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { resolve, join } from 'node:path'
 
 const street = process.argv.includes('--street')
@@ -22,9 +22,11 @@ const checkpoints = street
         [1, 33, 0.35, 0.44],
       ],
       [
+        [8, 4.4, 0.57, 0.64],
         [6, 17, 0.45, 0.58],
         [1, 26, 0.6, 0.8],
       ],
+      [[4, 5.2, 0.56, 0.59]],
     ]
   : [
       [
@@ -46,7 +48,7 @@ const checkpoints = street
         [3, 47, 0.23, 0.34],
       ],
     ]
-const empty = street ? [[], []] : [[1, 11, 22], [2], [10, 24], [12, 22, 51]]
+const empty = street ? [[], [], []] : [[1, 11, 22], [2], [10, 24], [12, 22, 51]]
 const sha = async (f) =>
   createHash('sha256')
     .update(await readFile(f))
@@ -63,6 +65,40 @@ let previous = '',
   tick = 0
 const report = []
 const seen = new Set()
+// The application deletes its detection journal at completion. Retain a
+// numeric-only copy in memory for debugging a failed public street test.
+let trace = ''
+const shibuya = 'b002bee56f416eddcc4dc3fb78079fe1ef4b13d47bf925930ee20a22a7487cde'
+async function captureTrace(s) {
+  if (!street || s?.sha !== shibuya || s.at < 46 || s.at > 53 || trace || files[0][2] !== shibuya) return
+  const file = join(output, 'profile', 'OmniFrame', 'media', s.id, 'observations.ndjson')
+  const str = await readFile(file, 'utf8').catch(() => '')
+  if (!str) return
+  const lines = []
+  for (const data of str.split('\n').slice(0, -1)) {
+    const [i, t, boxes] = JSON.parse(data)
+    if (
+      !Number.isInteger(i) ||
+      !Number.isFinite(t) ||
+      !Array.isArray(boxes) ||
+      !boxes.every((b) => Array.isArray(b) && b.length === 7 && b.every(Number.isFinite))
+    )
+      throw Error('Invalid numeric observations')
+    lines.push(JSON.stringify([i, t, boxes]))
+    if (t === 33)
+      console.log(
+        'Crowd observation at 33 s',
+        boxes.filter(
+          ([k, p, l, u, r, b]) =>
+            k === 1 &&
+            p >= 0.18 &&
+            Math.abs((l + r) / 2 - 0.35) < 0.116 &&
+            Math.abs((u + b) / 2 - 0.44) < 0.19,
+        ),
+      )
+  }
+  trace = lines.join('\n') + '\n'
+}
 try {
   assert.equal((await state()).projects.length, 0)
   await picker(paths)
@@ -71,12 +107,23 @@ try {
   await dg.waitFor()
   assert.ok((await dg.innerText()).includes('已选 ' + files.length + ' 份'))
   await dg.getByLabel('任务名称').fill('公开实拍样片')
+  for (const entry of db) {
+    if (entry.turn) {
+      for (let i = 0; i < entry.turn; i += 90) await btn('顺时针旋转 ' + entry.name).click()
+      const preview = dg.locator('.draft-row').filter({ hasText: entry.name })
+      assert.match(await preview.innerText(), /240 × 320/)
+      await page.waitForFunction(() =>
+        Array.from(document.querySelectorAll('.draft-picture img')).every((n) => n.naturalWidth > 0),
+      )
+    }
+  }
   await btn('开始分析').click()
   await page.locator('.work').waitFor()
   for (;;) {
     const data = await state()
     assert.equal(data.sources.length, files.length)
     const running = data.sources.find((s) => s.status === 'running')
+    await captureTrace(running)
     const failed = data.sources.filter((s) => s.status === 'failed')
     assert.equal(failed.length, 0, failed.map((s) => s.name + ' ' + s.error).join(','))
     if (running && (previous !== running.name || seconds() - tick > 30)) {
@@ -98,6 +145,7 @@ try {
       assert.equal(source.processed, files[i][1])
       assert.equal(source.sha, files[i][2])
       assert.equal(source.gaps.length, 0)
+      assert.equal(source.turn || 0, db[i].turn || 0)
       const hits = data.hits.filter((h) => h.source === source.id)
       const matches = checkpoints[i].map(([label, time, x, y]) =>
         hits
@@ -189,6 +237,33 @@ try {
   await btn('停止连播').click()
   await page.waitForFunction(() => document.querySelector('video')?.paused)
   console.log('Merged playback of vehicle results', total, 'segments')
+  if (street) {
+    const moto = data.sources.at(-1)
+    assert.equal(moto.meta.width, 240)
+    assert.equal(moto.meta.height, 320)
+    await page.locator('.file-item').last().click()
+    await page.waitForFunction((id) => {
+      const v = document.querySelector('video')
+      return v.currentSrc.includes(id) && v.readyState >= 2
+    }, moto.id)
+    await page.locator('.target-line .targets button').first().click()
+    await btn('细选目标类别').click()
+    await btn('摩托车').click()
+    await btn('应用').click()
+    await page.locator('.capture-body').first().click()
+    await page.waitForFunction(() => !document.querySelector('video').paused)
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => {
+      const v = document.querySelector('video')
+      const r = v.getBoundingClientRect()
+      return v.paused && !v.seeking && Math.abs(r.width / r.height - 0.75) < 0.005
+    })
+    await page.waitForFunction(() => {
+      const img = document.querySelector('.capture.selected .photo img')
+      return img && img.naturalWidth === 240 && img.naturalHeight === 320
+    })
+    console.log('Motorcycle only, clockwise preview, playback and capture checked on 205 frames')
+  }
   const end = await state()
   assert.deepEqual(
     data.hits.map((h) => h.id),
@@ -226,6 +301,10 @@ try {
   }
   console.log('Public recordings validated', seconds() + 's')
 } catch (e) {
+  if (trace && process.env.GITHUB_ACTIONS === 'true') {
+    await mkdir('build/public-trace', { recursive: true })
+    await writeFile('build/public-trace/shibuya.ndjson', trace, { flag: 'wx' })
+  }
   if (!process.env.CI) await shot('error').catch(() => {})
   throw e
 } finally {

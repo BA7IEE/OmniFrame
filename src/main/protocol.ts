@@ -22,7 +22,7 @@ const csp =
   "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none'"
 const status = (n: number) => new Response(null, { status: n })
 const base = 'omni://desk/'
-export function serve(s: Session, db: Library) {
+export function serve(s: Session, db: Library, thumbnail: (id: string) => string | undefined) {
   s.setPermissionRequestHandler((_a, _b, reply) => reply(false))
   s.setPermissionCheckHandler(() => false)
   s.webRequest.onBeforeRequest(
@@ -43,6 +43,14 @@ export function serve(s: Session, db: Library) {
             'Content-Security-Policy': csp,
             'X-Content-Type-Options': 'nosniff',
           },
+        })
+      }
+      const draft = /^draft\/([a-f0-9-]{36})$/.exec(file)
+      if (draft) {
+        const jpeg = thumbnail(draft[1])
+        if (!jpeg) return status(404)
+        return new Response(new Uint8Array(Buffer.from(jpeg, 'base64')), {
+          headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' },
         })
       }
       const match = /^(poster|film|shot)\/([a-f0-9-]{36})(?:\/([0-9a-f-]+(?:\.small)?\.jpg))?$/.exec(file)

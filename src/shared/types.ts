@@ -41,6 +41,7 @@ export type Draft = {
   error?: string
 }
 export type Source = Draft & {
+  turn?: number
   batch: string
   alias: string
   rate: Rate
@@ -172,7 +173,9 @@ export type Command = 'pause' | 'continue' | 'cancel' | 'retry' | 'first'
 export type ExportRequest = {
   ids: string[]
   images: boolean
+  originalSize?: boolean
   clips: boolean
+  mergeClips?: boolean
   csv: boolean
   pre: number
   tail: number
@@ -195,6 +198,7 @@ export type Methods = {
   unstage: (ids: string[]) => Promise<void>
   import: (options: {
     ids: string[]
+    turns?: Record<string, number>
     name: string
     batch?: string
     rate: Rate

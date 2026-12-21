@@ -310,11 +310,17 @@ export function useStudio() {
     setAppend('')
     close()
   }
-  async function start(ids: string[], name: string, rate: Source['rate'], batch?: string) {
+  async function start(
+    ids: string[],
+    name: string,
+    rate: Source['rate'],
+    batch?: string,
+    turns?: Record<string, number>,
+  ) {
     if (busy) return
     setBusy('建立任务')
     try {
-      const id = await api.import({ ids, name, rate, batch, target })
+      const id = await api.import({ ids, name, rate, batch, target, turns })
       cancelDraft()
       await load(id)
       if (batch) message('已加入当前任务，原有结果和标记已保留。')

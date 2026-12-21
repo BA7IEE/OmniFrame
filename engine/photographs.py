@@ -15,8 +15,9 @@ class Photographs:
     JPEG_BUDGET = 10 * 1024 ** 2
     QUEUE_SIZE = 5
 
-    def __init__(self, source, folder, send):
+    def __init__(self, source, folder, send, turn=0):
         self.source, self.folder = source, Path(folder)
+        self.turn = turn
         self.send = send
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="snapshots")
         self.frames, self.jpg = OrderedDict(), OrderedDict()
@@ -70,9 +71,9 @@ class Photographs:
         pair = self.jpg.get(t)
         if not pair:
             if frame is not None:
-                image = still(frame, 1600)
+                image = still(frame, 1600, self.turn)
             else:
-                image, actual = get_frame(self.source, t, 1600)
+                image, actual = get_frame(self.source, t, 1600, self.turn)
                 if abs(actual - t) > .001:
                     raise MediaError("抓拍时间与原片不一致，请检查录像时间戳。")
             full = jpeg(image, 92)

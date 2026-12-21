@@ -60,11 +60,11 @@ def rotated(image, rotation):
     return image.rotate(rotation, expand=True) if rotation % 360 else image
 
 
-def still(frame, limit=None):
+def still(frame, limit=None, turn=0):
     w, h = frame.width, frame.height
     ratio = min(1, limit / max(w, h)) if limit else 1
     image = frame.to_image(width=max(1, round(w * ratio)), height=max(1, round(h * ratio)))
-    return rotated(image, frame.rotation)
+    return rotated(image, frame.rotation - turn)
 
 
 def jpeg(image, quality=90):
@@ -90,7 +90,7 @@ def probe(source):
                     rotation=first.rotation, poster=base64.b64encode(jpeg(still(first, 272), 76)).decode("ascii"))
 
 
-def get_frame(source, t, limit=None):
+def get_frame(source, t, limit=None, turn=0):
     with opened(source) as (container, video):
         base = origin(video)
         seek(container, video, max(t - 0.001, 0))
@@ -104,4 +104,4 @@ def get_frame(source, t, limit=None):
                 break
         if last is None:
             raise MediaError("未能定位到该画面，请检查原片。")
-        return still(last, limit), position(last, base)
+        return still(last, limit, turn), position(last, base)

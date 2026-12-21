@@ -186,7 +186,7 @@ if (!app.requestSingleInstanceLock()) {
     .whenReady()
     .then(async () => {
       core = new Service(() => window!, notify)
-      serve(session.defaultSession, core.db)
+      serve(session.defaultSession, core.db, (id) => core?.thumbnail(id))
       installMenu()
       // Only used at window teardown. A queued invoke can lose the final
       // note or seek when the renderer exits immediately afterwards.

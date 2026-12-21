@@ -12,6 +12,7 @@ import {
   Link2,
   MonitorCheck,
   Play,
+  RotateCw,
   Scan,
   Trash2,
 } from 'lucide-react'
@@ -27,6 +28,7 @@ import {
   Modal,
   Profiles,
   Targets,
+  turnStyle,
   useWidth,
   prefix,
 } from './common'
@@ -49,6 +51,7 @@ import {
   wallClock,
   folderOf,
   filterHits,
+  playWindows,
 } from '../shared/logic'
 import { ImportPanel, Projects } from './Home'
 import { Still } from './Results'
@@ -64,6 +67,7 @@ function Import() {
   )
   const ready = d.draft.filter((r) => r.meta && !r.error && !existing.has(r.path))
   const [omit, set] = useState<Set<string>>(new Set())
+  const [turns, rotate] = useState<Record<string, number>>({})
   const picked = ready.filter((r) => !omit.has(r.id))
   const known = picked.reduce((t, r) => t + (r.meta?.duration || 0), 0)
   const [displayAll, flag] = useState(true)
@@ -80,6 +84,7 @@ function Import() {
       name,
       rate,
       d.append || undefined,
+      turns,
     )
   return (
     <Modal
@@ -166,44 +171,65 @@ function Import() {
         <div className="virtual" style={{ height: list.getTotalSize() }}>
           {list.getVirtualItems().map((v) => {
             const row = rows[v.index]
+            const turn = turns[row.id] || 0
             const issue = existing.has(row.path) ? '当前任务已包含此录像' : row.error
             return (
-              <label
+              <div
                 key={row.id}
                 className={cn('draft-row', issue && 'invalid')}
                 title={row.path}
                 style={{ transform: `translateY(${v.start}px)` }}
               >
-                <input
-                  type="checkbox"
-                  disabled={!!issue}
-                  checked={!issue && !omit.has(row.id)}
-                  onChange={(e) => {
-                    const next = new Set(omit)
-                    if (e.target.checked) next.delete(row.id)
-                    else next.add(row.id)
-                    set(next)
-                  }}
-                />
-                <div className="grow">
-                  <strong className="truncate">{row.name}</strong>
-                  <small className="truncate">
-                    {issue ||
-                      [
-                        folderOf(row.path),
-                        row.meta?.width + ' × ' + row.meta?.height,
-                        row.path.slice(0, -row.name.length),
-                      ].join('　')}
-                  </small>
-                </div>
+                <label className="draft-choice grow">
+                  <input
+                    type="checkbox"
+                    aria-label={row.name}
+                    disabled={!!issue}
+                    checked={!issue && !omit.has(row.id)}
+                    onChange={(e) => {
+                      const next = new Set(omit)
+                      if (e.target.checked) next.delete(row.id)
+                      else next.add(row.id)
+                      set(next)
+                    }}
+                  />
+                  {row.meta && !issue && (
+                    <div className="draft-picture">
+                      <img src={'omni://desk/draft/' + row.id} alt="" style={turnStyle(turn)} />
+                    </div>
+                  )}
+                  <div className="grow">
+                    <strong className="truncate">{row.name}</strong>
+                    <small className="truncate">
+                      {issue ||
+                        [
+                          folderOf(row.path),
+                          turn % 180
+                            ? row.meta?.height + ' × ' + row.meta?.width
+                            : row.meta?.width + ' × ' + row.meta?.height,
+                          turn ? '已顺时针转 ' + turn + '°' : row.path.slice(0, -row.name.length),
+                        ].join('　')}
+                    </small>
+                  </div>
+                </label>
                 {row.meta && !issue && (
                   <>
+                    <button
+                      type="button"
+                      className={cn('icon draft-rotate', turn !== 0 && 'toggled')}
+                      aria-label={'顺时针旋转 ' + row.name}
+                      title="顺时针旋转 90°，分析和导出时也会转正，不修改原片"
+                      disabled={!!d.busy}
+                      onClick={() => rotate((cur) => ({ ...cur, [row.id]: ((cur[row.id] || 0) + 90) % 360 }))}
+                    >
+                      <RotateCw size={15} />
+                    </button>
                     <span>{row.meta.codec.toUpperCase()}</span>
                     <span>{readable(row.size)}</span>
                     <span className="digits">{row.meta.duration ? time(row.meta.duration) : '时长未知'}</span>
                   </>
                 )}
-              </label>
+              </div>
             )
           })}
         </div>
@@ -518,7 +544,9 @@ function Details() {
       }
     >
       <div className="detail-file">
-        <img src={posterURL(s)} alt="" />
+        <div className="detail-poster">
+          <img src={posterURL(s)} alt="" style={turnStyle(s.turn)} />
+        </div>
         <div className="grow">
           <strong>{s.name}</strong>
           <div className="fine selectable">{s.path}</div>
@@ -621,7 +649,7 @@ function Details() {
           ? '请检查片内位置和日期。'
           : base != null
             ? '推算片头时间为 ' + wallClock(base, 0)
-            : '对照监控画面上的时钟填写。校准仅影响显示和排序。'}
+            : '对照画面上的时钟填写。校准用于筛选、显示和导出，不修改原片。'}
       </Hint>
     </Modal>
   )
@@ -726,6 +754,8 @@ function Export() {
   const d = useDesk()
   const [scope, set] = useState('selection')
   const [images, pics] = useState(true),
+    [originalSize, setOriginalSize] = useState(false),
+    [mergeClips, merge] = useState(true),
     [clips, video] = useState(false),
     [csv, list] = useState(true)
   const [pre, before] = useState(d.prefs.pre),
@@ -737,11 +767,36 @@ function Export() {
       : scope === 'filtered'
         ? d.filtered.map((h) => h.id)
         : stars.map((h) => h.id)
+  const summary = useMemo(() => {
+    if (!clips || ids.length < 2) return
+    const chosen = new Set(ids)
+    const segments = playWindows(
+      d.data.hits.filter((h) => chosen.has(h.id)),
+      d.data.sources,
+      pre,
+      tail,
+    )
+    return (
+      '合计 ' +
+      segments.length +
+      ' 段，约 ' +
+      time(Math.ceil(segments.reduce((n, w) => n + w.end - w.start, 0)), false, false)
+    )
+  }, [ids, clips, d.data.hits, d.data.sources, pre, tail])
   const start = async () => {
     d.close()
     d.setExporting({ type: 'export', done: 0, total: ids.length, detail: '选择导出位置' })
     try {
-      const result = await api.export({ images, clips, csv, pre, tail, ids })
+      const result = await api.export({
+        images,
+        clips,
+        csv,
+        pre,
+        tail,
+        ids,
+        originalSize: images && originalSize,
+        mergeClips: clips && ids.length > 1 && mergeClips,
+      })
       if (result)
         d.message(
           `${result.cancelled ? '导出已中止' : '已导出'} ${result.total} 条${result.errors ? '，有 ' + result.errors + ' 个文件未成功，请看说明。' : ''}`,
@@ -797,12 +852,26 @@ function Export() {
         <strong>抓拍图片</strong>
         <span className="fine">JPG，全景无标框</span>
       </label>
+      {images && (
+        <label className="check-option nested">
+          <input type="checkbox" checked={originalSize} onChange={(e) => setOriginalSize(e.target.checked)} />
+          <strong>按原片分辨率抓取</strong>
+          <span className="fine">需连接原片，耗时更长</span>
+        </label>
+      )}
       <label className="check-option">
         <input type="checkbox" checked={clips} onChange={(e) => video(e.target.checked)} />
         <FileVideo />
         <strong>视频片段</strong>
         <span className="fine">MP4，从原片重新编码</span>
       </label>
+      {summary && (
+        <label className="check-option nested">
+          <input type="checkbox" checked={mergeClips} onChange={(e) => merge(e.target.checked)} />
+          <strong>合并同一录像的重叠片段</strong>
+          <span className="fine">{mergeClips ? summary : '每条单独保存'}</span>
+        </label>
+      )}
       {clips && (
         <div className="row pads">
           开始前{' '}
@@ -812,7 +881,12 @@ function Export() {
           <input type="number" min={0} max={60} value={tail} onChange={(e) => after(+e.target.value)} /> 秒
         </div>
       )}
-      <Hint>另建文件夹保存资料及分析范围说明。导出的图片与片段仅供复核，请保留原片。</Hint>
+      <Hint>
+        {csv && images
+          ? '同时导出清单和图片，会附一份可离线查看、打印的图册。'
+          : '另建文件夹保存资料及分析范围说明。'}
+        导出资料仅供复核，请保留原片。
+      </Hint>
     </Modal>
   )
 }

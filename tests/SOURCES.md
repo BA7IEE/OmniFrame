@@ -18,6 +18,9 @@
 ## 城市街景
 
 - [Shibuya Crossing, Tokyo, Japan (video)](https://commons.wikimedia.org/wiki/File:Shibuya_Crossing,_Tokyo,_Japan_(video).webm)，Basile Morin，2019 年，[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。密集人群与镜头缩放，用作压力测试。画面中可能出现大量遮挡。
-- [Street traffic](https://commons.wikimedia.org/wiki/File:Street_traffic.webm)，[Editor](https://www.youtube.com/user/Editor)，2011 年，[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)。旧金山公交、车辆和行人，检查 WebM、时间戳和运动片段。
+- [Street traffic](https://commons.wikimedia.org/wiki/File:Street_traffic.webm)，[Editor](https://www.youtube.com/user/Editor)，2011 年，[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)。旧金山街头的卡车、公交车和行人，检查 WebM、时间戳和运动片段。
+- [摩托车载客驶离](https://commons.wikimedia.org/wiki/File:A_bike-man(a_motorcycle_rider)_with_his_passenger_climbing_on_and_taking_her_to_her_destination_VP8.webm)，Oreoluwa Adetimehin，2017 年，[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。原片 320 × 240，画面横倒。通过导入界面顺时针旋转 90 度，核对摩托车起步后的分类、位置和竖向回放。只改变软件处理画面的方向，原文件保持不变。
+
+街景测试失败时，GitHub Actions 可保留东京样片前一段的数值记录一天，用来区分模型漏检和移动筛选错误。只接受上方公开原片的固定校验值，记录内只有帧序号、时间、类别、模型分数、框坐标及画面变化比例，不包含画面、音轨、文件路径或应用任务库。
 
 使用上列样片不表示作者或许可方认可本项目。请勿将任何个人录像放入测试素材目录。

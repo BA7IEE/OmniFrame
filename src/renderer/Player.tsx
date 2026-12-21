@@ -56,6 +56,7 @@ import {
   uncertain as needsCheck,
 } from '../shared/logic'
 import { BoxOutline, Still } from './Results'
+import { turnStyle } from './common'
 
 const behavior: Record<Preferences['loop'], string> = {
   stop: '片段结束暂停',
@@ -687,6 +688,7 @@ export function Viewer() {
             ref={video}
             src={videoURL(s)}
             poster={posterURL(s)}
+            style={turnStyle(s.turn, s.meta ? s.meta.width / s.meta.height : 16 / 9)}
             playsInline
             preload="auto"
             disablePictureInPicture

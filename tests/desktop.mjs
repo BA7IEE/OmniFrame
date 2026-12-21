@@ -152,6 +152,7 @@ try {
   await waitState((w) => !w.hits[0].dismissed, 'undo')
   await picker([dest])
   await btn('导出这一条').click()
+  await page.getByRole('checkbox', { name: /按原片分辨率/ }).check()
   await page.getByRole('checkbox', { name: /视频片段/ }).check()
   await shot('export')
   await btn('选择位置并导出').click()
@@ -160,6 +161,36 @@ try {
   assert.equal(folders.length, 1)
   const delivery = join(dest, folders[0])
   const csv = await readFile(join(delivery, '复查清单.csv'), 'utf8')
+  const reportPath = join(delivery, '复查图册.html')
+  const html = await readFile(reportPath, 'utf8')
+  assert.ok(html.includes('合成红车') && !html.includes(src) && !html.includes('<script'))
+  const notes = await readFile(join(delivery, '说明.txt'), 'utf8')
+  assert.ok(notes.includes('01 行驶') && !notes.includes('02 停车'))
+  const overview = await app.evaluate(async ({ BrowserWindow }, path) => {
+    const browser = new BrowserWindow({
+      show: false,
+      webPreferences: {
+        partition: 'review-test',
+        sandbox: true,
+        nodeIntegration: false,
+        contextIsolation: true,
+      },
+    })
+    try {
+      await browser.loadFile(path)
+      return await browser.webContents.executeJavaScript(`(async()=>{
+        const img=document.querySelector('.shot img')
+        await img.decode()
+        const box=document.querySelector('.shot i')
+        const visible=getComputedStyle(box).display!=='none'
+        document.querySelector('#boxes').click()
+        return [img.naturalWidth,img.naturalHeight,visible,getComputedStyle(box).display==='none',document.querySelectorAll('a[href$=".mp4"]').length]
+      })()`)
+    } finally {
+      browser.destroy()
+    }
+  }, reportPath)
+  assert.deepEqual(overview, [640, 360, true, true, 1])
   assert.equal(csv.charCodeAt(0), 0xfeff)
   assert.ok(csv.includes(fp) && csv.includes("'=1+1") && !csv.includes(src))
   const pic = (await readdir(join(delivery, '抓拍'))).find((n) => n.endsWith('.jpg'))

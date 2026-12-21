@@ -18,7 +18,7 @@ type Job = {
   error?: string
 }
 type Channel = { child: ChildProcessWithoutNullStreams; job?: Job; timer?: NodeJS.Timeout; model: string }
-let engine: Channel | undefined
+const pool = new Map<'engine' | 'export', Channel>()
 
 function createChannel(): Channel {
   const win = process.platform === 'win32'
@@ -75,7 +75,7 @@ function createChannel(): Channel {
   })
   child.once('close', (code) => {
     children.delete(child)
-    if (engine === ch) engine = undefined
+    for (const [key, value] of pool) if (value === ch) pool.delete(key)
     clearTimeout(ch.timer)
     ch.job?.end(
       code !== 0
@@ -93,11 +93,14 @@ export function worker(
 ) {
   return new Promise<void>((resolve, reject) => {
     if (signal?.aborted) return reject(Error(stopped))
-    const reuse = params.op === 'analyze'
-    const ch = reuse ? (engine ??= createChannel()) : createChannel()
+    const key = params.op === 'analyze' ? 'engine' : params.deliver === true ? 'export' : undefined
+    const reuse = !!key
+    const ch = (key && pool.get(key)) || createChannel()
+    if (key) pool.set(key, ch)
     if (ch.job) return reject(Error('上一个分析尚未结束。'))
     clearTimeout(ch.timer)
     const cancel = () => {
+      if (key && pool.get(key) === ch) pool.delete(key)
       ch.child.kill()
     }
     signal?.addEventListener('abort', cancel, { once: true })
@@ -110,13 +113,16 @@ export function worker(
         ch.job = undefined
         signal?.removeEventListener('abort', cancel)
         if (signal?.aborted) return reject(Error(stopped))
-        if (reuse && engine === ch) {
-          ch.timer = setTimeout(() => {
-            if (engine === ch && !ch.job) {
-              engine = undefined
-              ch.child.stdin.end()
-            }
-          }, 90000)
+        if (key && pool.get(key) === ch) {
+          ch.timer = setTimeout(
+            () => {
+              if (pool.get(key) === ch && !ch.job) {
+                pool.delete(key)
+                ch.child.stdin.end()
+              }
+            },
+            key === 'engine' ? 90000 : 10000,
+          )
           ch.timer.unref()
         }
         if (job.error) return reject(Error(job.error))

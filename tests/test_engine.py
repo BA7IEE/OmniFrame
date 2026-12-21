@@ -75,6 +75,22 @@ class Motion(unittest.TestCase):
 
 
 class Files(unittest.TestCase):
+    def test_user_rotation_changes_frame_and_export_only(self):
+        with TemporaryDirectory() as tmp:
+            original=Path(tmp)/'source.mp4'
+            result=Path(tmp)/'clip.mp4'
+            fixture(original)
+            before=original.read_bytes()
+            raw,t=get_frame(original,1.)
+            image,pts=get_frame(original,1.,turn=90)
+            self.assertEqual(pts,t)
+            self.assertEqual(image.size,(360,640))
+            self.assertEqual(image.getpixel((120,160)),raw.getpixel((160,239)))
+            convert(dict(path=original,turn=90,out=str(result),start=1.,end=2.),lambda *a,**k:None)
+            info=probe(result)
+            self.assertEqual((info["width"],info["height"]),(360,640))
+            self.assertEqual(before,original.read_bytes())
+
     def test_journal_truncated_tail(self):
         with TemporaryDirectory() as tmp:
             path=Path(tmp)/"progress"

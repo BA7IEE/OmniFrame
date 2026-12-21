@@ -43,9 +43,15 @@ def process(request):
         from render import convert
         convert(request,emit)
     elif op == "snapshot":
-        image, at = get_frame(request["path"],request["at"])
+        image, at = get_frame(request["path"],request["at"],turn=request.get("turn",0))
+        if request.get("deliver") and abs(at-request["at"])>.001:
+            raise MediaError("原片与抓拍时间不一致，请核对原片。")
         with open(request["out"], "xb") as file:
             file.write(jpeg(image,96))
+        if request.get("thumbnail"):
+            image.thumbnail((560,560))
+            with open(request["thumbnail"],"xb") as file:
+                file.write(jpeg(image,85))
         emit("saved", at=at)
     elif op == "step":
         t = float(request["at"])

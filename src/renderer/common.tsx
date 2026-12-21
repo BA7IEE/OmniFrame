@@ -348,3 +348,16 @@ export function useEscape(close: () => void) {
     return () => document.removeEventListener('keydown', key)
   })
 }
+/** The native decoder handles file metadata. This applies only an explicit
+ * clockwise correction for a recording saved sideways without metadata. */
+export function turnStyle(turn = 0, aspect = 16 / 9): React.CSSProperties | undefined {
+  if (!turn) return
+  return {
+    position: 'absolute',
+    inset: '50% auto auto 50%',
+    objectFit: 'contain',
+    width: turn % 180 ? 100 / aspect + '%' : '100%',
+    height: turn % 180 ? 100 * aspect + '%' : '100%',
+    transform: `translate(-50%, -50%) rotate(${turn}deg)`,
+  }
+}

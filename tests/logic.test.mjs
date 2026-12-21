@@ -31,8 +31,9 @@ const {
   readable,
   percent,
   Library,
+  album,
 } = await load(
-  "export * from './src/shared/types';export * from './src/shared/logic';export * from './src/main/store'",
+  "export * from './src/shared/types';export * from './src/shared/logic';export * from './src/main/store';export * from './src/main/report'",
 )
 const sources = [
   { id: 'a', name: 'a.mp4', alias: '入口', clock: 10000 },
@@ -232,4 +233,28 @@ test('skip empty time once per recording. Overlap and playback padding never dup
   assert.equal(playWindows(list, sources, 0, 0).length, 4)
   assert.equal(playWindows([], sources, 1, 1).length, 0)
   assert.equal(playWindows([{ ...hits[0], start: 0, end: 0 }], sources, 0, 0)[0].end, 0.2)
+})
+test('portable photo list escapes notes and accepts only links to generated local files', () => {
+  const s = { ...sources[0], name: '<&" 放映.mp4', path: 'do-not-export/path/original.mp4' }
+  const h = { ...hits[0], note: '<script>alert(1)</script> & 带换行\n备注' }
+  const entry = {
+    key: '0001',
+    picture: '抓拍\\0001_00-00-05-256.jpg',
+    clip: '片段/0001_00-00-05-256.mp4',
+    s,
+    h,
+  }
+  const file = album('事故 <示范>', [entry], false)
+  assert.ok(!file.includes('<script') && !file.includes('do-not-export') && !file.includes('http://'))
+  assert.ok(
+    file.includes('事故 &lt;示范&gt;') && file.includes('&lt;script&gt;') && file.includes('&amp; 带换行'),
+  )
+  assert.ok(file.includes('./%E6%8A%93%E6%8B%8D/0001_00-00-05-256.jpg'))
+  assert.ok(file.includes('0001_00-00-05-256.mp4'))
+  const skipped = album(
+    'test',
+    [{ ...entry, clip: 'javascript:anything', picture: '../../remote.jpg' }],
+    true,
+  )
+  assert.ok(!skipped.includes('<img') && !skipped.includes('href=') && skipped.includes('未全部完成'))
 })
