@@ -1,0 +1,116 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { build } from 'esbuild'
+import { mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+async function load(contents) {
+  const built = await build({
+    stdin: { contents, loader: 'ts', resolveDir: process.cwd() },
+    platform: 'node',
+    bundle: true,
+    write: false,
+    format: 'esm',
+    target: 'node22',
+  })
+  return import(
+    'data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].contents).toString('base64')
+  )
+}
+const {
+  filterHits,
+  initialView,
+  vehicleLabels,
+  time,
+  parseTime,
+  wallClock,
+  targetName,
+  readable,
+  percent,
+  Library,
+} = await load(
+  "export * from './src/shared/types';export * from './src/shared/logic';export * from './src/main/store'",
+)
+const sources = [
+  { id: 'a', name: 'a.mp4', alias: '入口', clock: 10000 },
+  { id: 'b', name: 'b.mp4', clock: 0 },
+  { id: 'c', name: 'c.mp4' },
+]
+const hits = [
+  { id: 'walking', labels: [1], start: 1, review: 'seen' },
+  { id: 'car', labels: [3], start: 5, source: 'b', star: true, note: '红色' },
+  { id: 'rider', labels: [1, 9], start: 10, route: [[10, 0.7, 0.7, 0.8, 0.8]], review: 'check' },
+  { id: 'bus', labels: [6], start: 11, dismissed: true },
+  { id: 'portrait', labels: [], start: 12, source: 'c', manual: true },
+].map((v) => ({
+  source: 'a',
+  review: 'new',
+  star: false,
+  box: [0.1, 0.1, 0.2, 0.2],
+  route: [],
+  dismissed: false,
+  note: '',
+  end: v.start + 1,
+  ...v,
+}))
+const filtered = (options) => filterHits(hits, sources, { ...initialView, ...options }).map((h) => h.id)
+
+test('people, vehicles, riders, individual classes and dismissed records', () => {
+  assert.deepEqual(filtered({ target: [1] }), ['walking', 'rider'])
+  assert.deepEqual(filtered({ target: vehicleLabels }), ['rider', 'car'])
+  assert.deepEqual(filtered({ target: [3, 8] }), ['car'])
+  assert.deepEqual(filtered({ target: [6] }), [])
+  assert.deepEqual(filtered({ mode: 'dismissed' }), ['bus'])
+  assert.deepEqual(filtered({ mode: 'manual' }), ['portrait'])
+  assert.deepEqual(filtered({ mode: 'weak' }), ['rider'])
+  assert.equal(targetName([1]), '找人')
+  assert.equal(targetName([...vehicleLabels].reverse()), '找车')
+})
+test('time overlap, location on path, notes, aliases and review states intersect', () => {
+  assert.deepEqual(filtered({ begin: '1.6', end: '4' }), ['walking'])
+  assert.deepEqual(filtered({ area: { source: 'a', rect: [0.65, 0.62, 0.95, 0.88] } }), ['rider'])
+  assert.deepEqual(filtered({ source: 'b', target: [3], query: '红', mode: 'star' }), ['car'])
+  assert.deepEqual(filtered({ query: '入口', mode: 'check' }), ['rider'])
+  assert.deepEqual(filtered({ target: [1], mode: 'new' }), [])
+  assert.deepEqual(filtered({ source: 'b', query: '入口' }), [])
+})
+test('defaults use source order, calibrated time puts unknown times last', () => {
+  assert.deepEqual(filtered({}), ['walking', 'rider', 'car', 'portrait'])
+  assert.deepEqual(filtered({ order: 'clock' }), ['car', 'walking', 'rider', 'portrait'])
+  assert.deepEqual(filtered({ order: 'reverse' }), ['portrait', 'car', 'rider', 'walking'])
+  assert.equal(wallClock(Date.UTC(2026, 0, 1, 23, 59, 59), 2), '2026-01-02 00:00:01')
+})
+test('variable frame time, duration, limits and progress', () => {
+  for (const s of [0, 1.125, 65.99, 3602.019, 360001.981]) assert.equal(parseTime(time(s, true)), s)
+  assert.equal(parseTime('1：02.02'), 62.02)
+  assert.equal(parseTime(''), undefined)
+  for (const bad of ['1:61', '-2', '1.2345', '2::1', '12:59:60', 'Infinity', '30秒'])
+    assert.ok(Number.isNaN(parseTime(bad)))
+  assert.equal(time(59.9999, true), '00:01:00.000')
+  assert.equal(percent({ status: 'running', at: 3, meta: { duration: 2 } }), 99)
+  assert.equal(percent({ status: 'done' }), 100)
+  assert.equal(readable(1024), '1.0 KB')
+})
+test('closing mid-analysis preserves the task as paused and retains annotations', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'omni-store-'))
+  const p = { id: 'p', name: 'test', rate: 5, view: initialView, created: 1 }
+  const f = { id: 'f', batch: 'p', name: 'source', status: 'running', at: 3, meta: { duration: 10 } }
+  let db = new Library(dir)
+  db.transaction(() => {
+    db.saveProject(p)
+    db.saveSource(f)
+    db.saveHit({ ...hits[1], id: 'f:1', batch: 'p', source: 'f' })
+  })
+  db.close()
+  db = new Library(dir)
+  const w = db.workspace('p', 'test')
+  assert.equal(w.sources[0].status, 'paused')
+  assert.equal(w.sources[0].at, 3)
+  assert.equal(w.projects[0].starred, 1)
+  assert.equal(w.hits[0].note, '红色')
+  db.remove('p')
+  assert.equal(db.workspace('', 'test').projects.length, 0)
+  assert.equal(db.hit('f:1'), undefined)
+  db.close()
+})

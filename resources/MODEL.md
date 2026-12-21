@@ -7,8 +7,8 @@ Roboflow, Inc. and contributors. [RF-DETR](https://github.com/roboflow/rf-detr) 
 | 文件 | SHA-256 |
 | --- | --- |
 | 官方 checkpoint_best_regular.pth | `d8d6b9ee57d4d0ed2b1f305163624712a0532cb7bce0c747317984fc5457440d` |
-| [rf-detr-nano.onnx](https://github.com/BA7IEE/OmniFrame/releases/download/models-v1/rf-detr-nano.onnx) | `0e0e43166d9d7b7adab7b1be1127be910e0809f5e49a1ac7b43e58ace3e33649` |
+| [rf-detr-nano.onnx](https://github.com/BA7IEE/OmniFrame/releases/tag/models-v1) | `0e0e43166d9d7b7adab7b1be1127be910e0809f5e49a1ac7b43e58ace3e33649` |
 
-构建前运行 `python scripts/prepare.py model` 自动下载并核验。也可以把已校验的文件放入 `resources/models/`。应用只加载随包提供的模型。
+构建前运行 `python scripts/prepare.py model` 自动分卷下载，逐卷核验后拼接并核对完整摘要。也可以把已校验的文件放入 `resources/models/`。应用只加载随包提供的模型。
 
 如需复核转换，参考 [export-model.py](../scripts/export-model.py)。原转换环境为 Python 3.12、rfdetr 1.13.2、torch 2.16.0、torchvision 0.29.2、onnx 1.24.0。转换工具版本和平台可能影响二进制结果。仅从可信源获取检查点，核对摘要后再加载。

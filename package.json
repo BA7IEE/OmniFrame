@@ -1,0 +1,40 @@
+{
+  "name": "omniframe",
+  "productName": "万帧 OmniFrame",
+  "version": "0.1.0",
+  "private": true,
+  "description": "离线录像检索与复核工作台",
+  "main": "dist/main/index.cjs",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "tsc --noEmit && node scripts/bundle.mjs && vite build",
+    "start": "electron .",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/logic.test.mjs",
+    "test:desktop": "node tests/desktop.mjs",
+    "package": "node scripts/package.mjs"
+  },
+  "devDependencies": {
+    "@electron/asar": "^4.3.4",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "electron": "^44.10.2",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.66.1",
+    "png-to-ico": "^3.0.2",
+    "prettier": "^3.10.3",
+    "resedit": "^2.0.3",
+    "sharp": "^0.34.5",
+    "typescript": "5.9",
+    "vite": "^7.3.8"
+  },
+  "dependencies": {
+    "@tanstack/react-virtual": "^3.15.4",
+    "lucide-react": "^1.94.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

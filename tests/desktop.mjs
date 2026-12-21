@@ -1,0 +1,199 @@
+/**
+ * Desktop contract on original, locally synthesized material. Both dev and
+ * packaged tests go through the renderer, native IPC and actual detector.
+ */
+import { strict as assert } from 'node:assert'
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { mkdir, readFile, readdir, stat, rename, copyFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { start, output, delay } from './harness.mjs'
+
+const python = resolve(process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python')
+const src = join(output, 'generated')
+const dest = join(output, 'exports')
+const original = join(src, '01 行驶.mp4')
+const parked = join(src, '子目录', '02 停车.mp4')
+const sha = async (file) =>
+  createHash('sha256')
+    .update(await readFile(file))
+    .digest('hex')
+execFileSync(python, ['tests/fixtures.py', src], { stdio: 'inherit' })
+const fp = await sha(original)
+await mkdir(dest)
+const first = await start({ size: [1280, 800] })
+const { page, shot, state, picker, btn, check, finish, app } = first
+page.setDefaultTimeout(15000)
+const waitState = async (fn, label, timeout = 13000) => {
+  const start = Date.now()
+  while (Date.now() - start < timeout) {
+    const value = await state()
+    if (fn(value)) return value
+    if (value.sources.some((s) => s.status === 'failed'))
+      throw Error(value.sources.find((s) => s.error)?.error || 'analysis failed')
+    await delay(120)
+  }
+  throw Error('timeout: ' + label)
+}
+let fileId = '',
+  projectId = ''
+try {
+  await shot('welcome')
+  assert.equal((await state()).projects.length, 0)
+  assert.equal(await page.evaluate(() => typeof window.require), 'undefined')
+  if (process.env.OMNI_TEST_EXECUTABLE) assert.equal(await app.evaluate(({ app }) => app.isPackaged), true)
+  assert.match(await page.evaluate(() => window.omni.diagnose()), /正常|通过|就绪|可用/)
+  console.log('OK model, codec and process startup')
+  await picker([src])
+  await btn('选择文件夹').click()
+  const dialog = page.getByRole('dialog', { name: '新建检索任务' })
+  await dialog.waitFor()
+  assert.match(await dialog.innerText(), /已选 2 份/)
+  assert.match(await dialog.innerText(), /1 份不可选/)
+  await dialog.getByRole('button', { name: '找人', exact: true }).click()
+  await dialog.getByLabel('任务名称').fill('合成路口 A')
+  await shot('selection')
+  await btn('开始分析').click()
+  await page.locator('.work').waitFor()
+  await btn('暂停分析').click()
+  const paused = await waitState(
+    (w) => w.sources.length === 2 && w.sources.every((s) => s.status === 'paused' || s.status === 'done'),
+    'pause',
+  )
+  assert.deepEqual(paused.projects[0].view.target, [1])
+  assert.ok(paused.sources.some((s) => s.status === 'paused'))
+  await page.locator('aside').getByRole('button', { name: '继续分析', exact: true }).click()
+  const analysed = await waitState((w) => w.sources.every((s) => s.status === 'done'), 'analysis', 180000)
+  projectId = analysed.current
+  const moving = analysed.sources.find((s) => s.name.startsWith('01'))
+  fileId = moving.id
+  assert.equal(moving.sha, fp)
+  assert.deepEqual(
+    analysed.sources.map((s) => s.processed),
+    [60, 60],
+  )
+  assert.equal(analysed.hits.length, 1)
+  const hit = analysed.hits[0]
+  assert.equal(hit.source, fileId)
+  assert.ok(hit.labels.includes(3))
+  assert.equal(await page.locator('.capture-body').count(), 0)
+  console.log('OK folder import, excluded invalid file, paused/resumed. Moving car only')
+  await btn('找车').click()
+  const card = page.locator('.capture-body')
+  await card.waitFor()
+  assert.equal(await card.count(), 1)
+  await card.click()
+  await page.waitForFunction(() => document.querySelector('video')?.paused === false)
+  await page.keyboard.press('Enter')
+  await page.waitForFunction((t) => {
+    const v = document.querySelector('video')
+    return v.readyState >= 2 && v.paused && !v.seeking && Math.abs(v.currentTime - t) < 0.003
+  }, hit.shot)
+  await shot('review')
+  assert.deepEqual(await check(), [])
+  await page.keyboard.press('g')
+  const jump = page.getByRole('dialog', { name: '跳转到片内位置' })
+  await jump.locator('input').fill('00:00:02.000')
+  await btn('跳转').click()
+  const at = async (t) =>
+    page.waitForFunction((t) => {
+      const v = document.querySelector('video')
+      return !v.seeking && Math.abs(v.currentTime - t) < 0.002
+    }, t)
+  await at(2)
+  await page.keyboard.press('ArrowRight')
+  await at(2.123)
+  await page.keyboard.press('ArrowLeft')
+  await at(2)
+  await page.keyboard.press('s')
+  await page.keyboard.press('v')
+  await waitState((w) => w.hits[0]?.star && w.hits[0]?.review === 'seen', 'review status')
+  const note = '=1+1，复查备注 "合成红车"'
+  await page.getByLabel('复查备注').fill(note)
+  await page.getByLabel('复查备注').blur()
+  await waitState((w) => w.hits[0].note === note, 'note')
+  await page.keyboard.press('x')
+  await waitState((w) => w.hits[0].dismissed, 'dismiss')
+  await btn('撤销').click()
+  await waitState((w) => !w.hits[0].dismissed, 'undo')
+  await picker([dest])
+  await btn('导出这一条').click()
+  await page.getByRole('checkbox', { name: /视频片段/ }).check()
+  await shot('export')
+  await btn('选择位置并导出').click()
+  await btn('打开文件夹').waitFor({ timeout: 60000 })
+  const folders = await readdir(dest)
+  assert.equal(folders.length, 1)
+  const delivery = join(dest, folders[0])
+  const csv = await readFile(join(delivery, '复查清单.csv'), 'utf8')
+  assert.equal(csv.charCodeAt(0), 0xfeff)
+  assert.ok(csv.includes(fp) && csv.includes("'=1+1") && !csv.includes(src))
+  const pic = (await readdir(join(delivery, '抓拍'))).find((n) => n.endsWith('.jpg'))
+  const clip = (await readdir(join(delivery, '片段'))).find((n) => n.endsWith('.mp4'))
+  assert.ok(pic && clip)
+  assert.ok((await stat(join(delivery, '抓拍', pic))).size > 1000)
+  execFileSync(python, [
+    '-c',
+    'import av,sys; c=av.open(sys.argv[1]); assert len(list(c.decode(video=0)))>=45; c.close()',
+    join(delivery, '片段', clip),
+  ])
+  assert.equal(await sha(original), fp)
+  console.log('OK jump, irregular timeline, keyboard, mark, undo, CSV, JPEG and playable MP4')
+  await page.keyboard.press('0')
+  await page.keyboard.press('c')
+  await waitState((w) => w.hits.length === 2 && w.hits.some((h) => h.manual && h.star), 'pin')
+  await page.keyboard.press('2')
+  await waitState(
+    (w) => w.projects[0].view.target.includes(3) && !w.projects[0].view.selected,
+    'remember target and clear out-of-scope selection',
+  )
+  await btn('批量选择').click()
+  await btn('全选').click()
+  await page.locator('.selection').getByRole('button', { name: '标为待核实' }).click()
+  const revised = await waitState(
+    (w) => w.hits.find((h) => h.id === hit.id).review === 'check',
+    'bulk status',
+  )
+  assert.equal(revised.hits.find((h) => h.manual).review, 'seen')
+  assert.ok(revised.sources.every((s) => s.status === 'done'))
+  assert.deepEqual(await check(), [])
+  console.log('OK manual capture, batch review scoped to filtered results')
+} catch (e) {
+  console.error('Window state', (await first.text()).slice(-500))
+  await shot('failure').catch(() => {})
+  throw e
+} finally {
+  await finish()
+}
+
+const second = await start({ size: [1000, 660] })
+second.page.setDefaultTimeout(16000)
+try {
+  const current = await second.state()
+  assert.equal(current.current, projectId)
+  assert.equal(current.hits.length, 2)
+  assert.ok(current.hits.find((h) => !h.manual).note.includes('合成红车'))
+  assert.ok(current.projects[0].view.target.includes(3))
+  await second.shot('restored')
+  assert.deepEqual(await second.check(), [])
+  const relocated = join(output, '新位置.mp4')
+  await rename(original, relocated)
+  const isThere = () => second.page.evaluate((id) => window.omni.check(id), fileId)
+  assert.equal(await isThere(), false)
+  await second.picker([parked])
+  const relink = () => second.page.evaluate((id) => window.omni.relink(id), fileId)
+  await assert.rejects(relink)
+  await second.picker([relocated])
+  assert.equal((await relink()).sha, fp)
+  assert.equal(await isThere(), true)
+  await second.app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = async () => ({ response: 1 })
+  })
+  assert.ok(await second.page.evaluate((id) => window.omni.remove(id), projectId))
+  assert.equal((await second.state()).projects.length, 0)
+  assert.equal(await sha(relocated), fp)
+  console.log('OK restart, narrow layout, wrong-file rejection, relink and removal preserving the original')
+} finally {
+  await second.finish()
+}
+console.log('Desktop validation complete')
