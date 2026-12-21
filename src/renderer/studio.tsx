@@ -15,7 +15,7 @@ import {
   type Command,
   type Staged,
 } from '../shared/types'
-import { filterHits } from '../shared/logic'
+import { filterHits, playWindows, type WindowSegment } from '../shared/logic'
 
 export type Sheet =
   | 'import'
@@ -27,7 +27,6 @@ export type Sheet =
   | 'filters'
   | 'edit'
   | 'new'
-  | 'rename'
   | 'classify'
   | 'jump'
   | 'cancel'
@@ -68,8 +67,8 @@ export function useStudio() {
   const [append, setAppend] = useState('')
   const [target, setTarget] = useState<Label[]>([])
   const [editId, setEditId] = useState('')
-  const [renameId, setRenameId] = useState('')
   const [launch, setLaunch] = useState<Launch>()
+  const [reel, setReel] = useState<{ segments: WindowSegment[]; index: number }>()
   const [areas, setAreas] = useState(false)
   const [theater, setTheater] = useState(false)
   const [multi, setMulti] = useState(false)
@@ -80,6 +79,7 @@ export function useStudio() {
   const [cancelId, setCancelId] = useState('')
   const [proxies, setProxies] = useState<Record<string, number>>({})
   const controller = useRef<PlayerActions | null>(null)
+  const pendingNote = useRef<{ id: string; note: string } | undefined>(undefined)
   const clock = useRef(0),
     offset = useRef(0),
     persistTimer = useRef<number>(0)
@@ -103,6 +103,11 @@ export function useStudio() {
     data.sources[0]
   const seen = useMemo(() => data.hits.filter((h) => !h.dismissed && h.review === 'seen').length, [data.hits])
   const filtered = useMemo(() => filterHits(data.hits, data.sources, view), [data.hits, data.sources, view])
+  const windows = useMemo(
+    () => playWindows(filtered, data.sources, prefs.pre, prefs.tail),
+    [filtered, data.sources, prefs.pre, prefs.tail],
+  )
+  const segment = reel?.segments[reel.index]
   const index = useMemo(() => filtered.findIndex((h) => h.id === selected?.id), [filtered, selected])
   const message = (text: string, label?: string, action?: () => void, warn = false) => {
     clearTimeout(toastTimer.current)
@@ -120,16 +125,26 @@ export function useStudio() {
         .remember(current.current, { ...vref.current, at: clock.current, offset: offset.current })
         .catch(fail)
   }
+  function flush() {
+    if (current.current)
+      api.flush(
+        current.current,
+        { ...vref.current, at: clock.current, offset: offset.current },
+        pendingNote.current,
+      )
+  }
   function later() {
     clearTimeout(persistTimer.current)
     persistTimer.current = window.setTimeout(save, 240)
   }
   function change(part: Partial<View>, reset = false) {
     if (reset) {
+      if (reel) stopReel()
       part.offset = 0
       offset.current = 0
     }
     const next = { ...vref.current, ...part }
+    if (part.target && !Object.hasOwn(part, 'movement')) next.movement = undefined
     if (reset) {
       const hit = dataRef.current.hits.find((h) => h.id === next.selected)
       if (hit && !filterHits([hit], dataRef.current.sources, next).length) {
@@ -165,6 +180,7 @@ export function useStudio() {
     }
     if (next.selected && !result.hits.some((h) => h.id === next.selected)) next.selected = ''
     current.current = result.current
+    setReel(undefined)
     clock.current = next.at
     offset.current = next.offset
     vref.current = next
@@ -179,6 +195,7 @@ export function useStudio() {
     setLaunch({ id: next.active, t: next.at, play: false, sequence: Date.now(), hit: next.selected })
   }
   function go(source: string, t: number, play: boolean, hit = '', autoReveal = true) {
+    setReel(undefined)
     clock.current = t
     change({ active: source, selected: hit, at: t })
     setAreas(false)
@@ -187,7 +204,26 @@ export function useStudio() {
   function openHit(h: Hit, play = true) {
     go(h.source, play ? Math.max(0, h.start - prefs.pre) : h.shot, play, h.id)
   }
+  function stopReel() {
+    controller.current?.pause()
+    setReel(undefined)
+  }
+  function playReel(index = 0, segments = windows) {
+    const next = segments[index]
+    if (!next) {
+      stopReel()
+      if (index >= segments.length) message('连播已结束。播放过的抓拍没有自动标为已看。')
+      return
+    }
+    go(next.source, next.start, true)
+    setReel({ segments, index })
+  }
   function move(step: 1 | -1, auto = false) {
+    if (reel) {
+      if (step === -1 && !reel.index) return
+      playReel(reel.index + step, reel.segments)
+      return
+    }
     if (!filtered.length) return
     const to = index === -1 ? (step > 0 ? 0 : filtered.length - 1) : index + step
     if (to < 0 || to >= filtered.length) {
@@ -205,6 +241,10 @@ export function useStudio() {
       {
         source: '',
         area: undefined,
+        movement: undefined,
+        direction: undefined,
+        clockBegin: undefined,
+        clockEnd: undefined,
         mode: 'all',
         query: '',
         begin: '',
@@ -218,10 +258,6 @@ export function useStudio() {
   function edit(id: string) {
     setEditId(id)
     sheet('edit')
-  }
-  function rename(id: string) {
-    setRenameId(id)
-    sheet('rename')
   }
   function handleData(incoming: Staged) {
     setScan(undefined)
@@ -299,6 +335,8 @@ export function useStudio() {
     try {
       save()
       if (await api.remove(id, source)) {
+        clearTimeout(persistTimer.current)
+        current.current = ''
         await load()
         message('已清理本机记录，原始录像已保留。')
       }
@@ -308,18 +346,26 @@ export function useStudio() {
   }
   async function mark(ids: string[], patch: Mark, undo = false) {
     if (!ids.length) return
-    const previous = dataRef.current.hits.filter((h) => ids.includes(h.id))
+    const chosen = new Set(ids)
+    const previous = undo ? dataRef.current.hits.filter((h) => chosen.has(h.id)) : []
     try {
       await api.mark(ids, patch)
       if (undo && previous.length) {
-        const old = previous.map(
-          (h) => [h.id, Object.fromEntries(Object.keys(patch).map((k) => [k, h[k as keyof Hit]]))] as const,
-        )
+        const groups = new Map<string, string[]>()
+        for (const h of previous) {
+          const value = JSON.stringify(
+            Object.fromEntries(Object.keys(patch).map((k) => [k, h[k as keyof Hit]])),
+          )
+          if (!groups.has(value)) groups.set(value, [])
+          groups.get(value)!.push(h.id)
+        }
         message(
           patch.dismissed ? '已排除，可在「已排除」中恢复' : '已更新 ' + previous.length + ' 条记录',
           '撤销',
           () => {
-            void Promise.all(old.map(([id, p]) => api.mark([id], p))).catch(fail)
+            void Promise.all(Array.from(groups, ([value, ids]) => api.mark(ids, JSON.parse(value)))).catch(
+              fail,
+            )
           },
         )
       }
@@ -451,11 +497,11 @@ export function useStudio() {
       fail(e)
     })
     const timer = setInterval(save, 4500)
-    window.addEventListener('beforeunload', save)
+    window.addEventListener('beforeunload', flush)
     return () => {
       off()
       clearInterval(timer)
-      window.removeEventListener('beforeunload', save)
+      window.removeEventListener('beforeunload', flush)
     }
   }, [])
   useEffect(() => {
@@ -489,6 +535,7 @@ export function useStudio() {
         if (areas) setAreas(false)
         else if (multi) multiMode(false)
         else if (theater) setTheater(false)
+        else if (reel) stopReel()
         else return
       } else if (e.code === 'Space') {
         p?.toggle()
@@ -530,6 +577,11 @@ export function useStudio() {
     active,
     seen,
     filtered,
+    windows,
+    segment,
+    reel,
+    playReel,
+    stopReel,
     index,
     controller,
     clock,
@@ -547,7 +599,6 @@ export function useStudio() {
     clearFilters,
     mark,
     edit,
-    rename,
     sheet,
     close,
     dialog,
@@ -556,7 +607,7 @@ export function useStudio() {
     toast,
     toastSet,
     editId,
-    renameId,
+    pendingNote,
     exporting,
     setExporting,
     delivery,

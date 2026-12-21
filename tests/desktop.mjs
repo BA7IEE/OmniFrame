@@ -82,6 +82,21 @@ try {
   const card = page.locator('.capture-body')
   await card.waitFor()
   assert.equal(await card.count(), 1)
+  const filter = page.locator('.target-line button[title^="筛选与排序"]')
+  const filterDialog = page.getByRole('dialog', { name: '筛选与排序' })
+  for (const [direction, count] of [
+    ['left', 0],
+    ['right', 1],
+  ]) {
+    await filter.click()
+    await filterDialog.getByLabel('移动方向').selectOption(direction)
+    assert.match(await filterDialog.innerText(), new RegExp('当前符合 ' + count + ' 条'))
+    await btn('应用筛选').click()
+    await filterDialog.waitFor({ state: 'detached' })
+    assert.equal(await card.count(), count)
+  }
+  await page.locator('.active-filters').getByRole('button', { name: '向右' }).click()
+  console.log('OK direction filters and clearing one condition')
   await card.click()
   await page.waitForFunction(() => document.querySelector('video')?.paused === false)
   await page.keyboard.press('Enter')
@@ -110,6 +125,20 @@ try {
   await at(2.123)
   await page.keyboard.press('ArrowLeft')
   await at(2)
+  await page.keyboard.press('g')
+  await jump.locator('input').fill('3.123')
+  await page.evaluate(() => {
+    window.capturedTime = null
+    document.querySelector('video').requestVideoFrameCallback((_, frame) => {
+      window.capturedTime = frame.mediaTime
+    })
+  })
+  await btn('跳转').click()
+  await page.waitForFunction(() => window.capturedTime != null)
+  assert.ok(
+    Math.abs((await page.evaluate(() => window.capturedTime)) - 3.1232) < 0.00005,
+    'jump must show the correct sub-millisecond frame',
+  )
   await page.keyboard.press('s')
   await page.keyboard.press('v')
   await waitState((w) => w.hits[0]?.star && w.hits[0]?.review === 'seen', 'review status')
@@ -163,6 +192,17 @@ try {
   assert.ok(revised.sources.every((s) => s.status === 'done'))
   assert.deepEqual(await check(), [])
   console.log('OK manual capture, batch review scoped to filtered results')
+  await page.locator('.capture-body').first().click()
+  await page.keyboard.press('Enter')
+  await btn('修正目标类别').click()
+  const typeDialog = page.getByRole('dialog', { name: '修正目标类别' })
+  await typeDialog.getByRole('button', { name: '卡车', exact: true }).click()
+  await btn('确认修改').click()
+  await waitState((w) => w.hits[0].original?.includes(3) && w.hits[0].labels.includes(8), 'manual category')
+  await btn('修正目标类别').click()
+  await btn('恢复原类别').click()
+  await waitState((w) => !w.hits[0].original && w.hits[0].labels.length === 1, 'restore category')
+  await page.getByLabel('复查备注').fill('合成红车，关窗前的最后一次修改')
 } catch (e) {
   console.error('Window state', (await first.text()).slice(-500))
   await shot('failure').catch(() => {})
@@ -177,7 +217,7 @@ try {
   const current = await second.state()
   assert.equal(current.current, projectId)
   assert.equal(current.hits.length, 2)
-  assert.ok(current.hits.find((h) => !h.manual).note.includes('合成红车'))
+  assert.equal(current.hits.find((h) => !h.manual).note, '合成红车，关窗前的最后一次修改')
   assert.ok(current.projects[0].view.target.includes(3))
   await second.shot('restored')
   assert.deepEqual(await second.check(), [])

@@ -1,22 +1,8 @@
 import { Component, useState, useEffect, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createPortal } from 'react-dom'
-import {
-  AlertCircle,
-  Check,
-  ChevronRight,
-  CircleCheck,
-  Download,
-  HelpCircle,
-  Keyboard,
-  MonitorCheck,
-  Play,
-  ScanSearch,
-  ShieldCheck,
-  UploadCloud,
-  X,
-} from 'lucide-react'
-import { Busy, cn, IconButton, Logo, api } from './common'
+import { AlertCircle, CircleCheck, Download, Keyboard, Play, ShieldCheck, UploadCloud, X } from 'lucide-react'
+import { cn, IconButton, Logo, api } from './common'
 import { Desk, useDesk, useStudio, errorText } from './studio'
 import { Header, Welcome } from './Home'
 import { Dialogs } from './Dialogs'

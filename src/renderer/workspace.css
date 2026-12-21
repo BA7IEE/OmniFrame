@@ -1150,3 +1150,29 @@ footer button > svg {
     min-height: 0;
   }
 }
+.reel-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 17px 8px;
+  flex: none;
+}
+.reel-bar .plain {
+  font-size: 12px;
+  height: 24px;
+  padding: 0 6px;
+  margin-left: -5px;
+}
+.reel-bar .plain svg {
+  width: 13px;
+  height: 13px;
+}
+.reel-bar .fine {
+  font-size: 12px;
+}
+.expanded .reel-overview {
+  display: none;
+}
+.expanded .detail-top:has(+ .reel-overview) {
+  width: 100%;
+}

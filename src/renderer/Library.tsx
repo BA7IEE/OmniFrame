@@ -5,9 +5,7 @@ import {
   Pause,
   Play,
   RotateCw,
-  ScanLine,
   Square,
-  FileVideo,
   Files,
   Ellipsis,
   Info,
@@ -16,12 +14,10 @@ import {
   ListStart,
   Plus,
   Trash2,
-  CirclePause,
   Search,
   X,
   Check,
   Video,
-  SlidersHorizontal,
 } from 'lucide-react'
 import { useDesk } from './studio'
 import { api, cn, IconButton, Popover, useWidth } from './common'

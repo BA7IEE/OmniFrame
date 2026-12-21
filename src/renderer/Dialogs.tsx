@@ -1,15 +1,6 @@
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import {
-  AlertCircle,
-  Archive,
-  ArrowRight,
-  CalendarClock,
-  Check,
-  CheckCircle2,
-  ChevronRight,
-  CircleHelp,
-  Clock3,
   Download,
   FileImage,
   FilePlus2,
@@ -18,24 +9,11 @@ import {
   FolderOpen,
   FolderPlus,
   HardDrive,
-  Image,
-  Info,
-  Keyboard,
   Link2,
   MonitorCheck,
-  NotebookPen,
-  PanelLeft,
-  Pause,
   Play,
-  Plus,
-  RotateCcw,
   Scan,
-  Search,
-  ShieldCheck,
-  Star,
-  Tag,
   Trash2,
-  X,
 } from 'lucide-react'
 import { useDesk, makeName, errorText } from './studio'
 import {
@@ -43,7 +21,6 @@ import {
   Busy,
   cn,
   Hint,
-  IconButton,
   LabelIcon,
   Logo,
   mac,
@@ -54,17 +31,25 @@ import {
   prefix,
 } from './common'
 import {
-  type Source,
-  type Label,
   type View,
   type Preferences,
   defaults,
   rates,
   states,
+  directions,
   names,
   labels,
 } from '../shared/types'
-import { parseTime, percent, posterURL, readable, time, titleOf, wallClock, folderOf } from '../shared/logic'
+import {
+  parseTime,
+  posterURL,
+  readable,
+  time,
+  titleOf,
+  wallClock,
+  folderOf,
+  filterHits,
+} from '../shared/logic'
 import { ImportPanel, Projects } from './Home'
 import { Still } from './Results'
 
@@ -243,18 +228,31 @@ function Filters() {
   const patch = (v: Partial<View>) => set((old) => ({ ...old, ...v }))
   const begin = parseTime(form.begin) ?? 0,
     end = parseTime(form.end) ?? Infinity
-  const bad = !(begin <= end)
+  const [byClock, timing] = useState(form.clockBegin != null || form.clockEnd != null)
+  const ready = d.data.sources.filter((s) => s.clock != null && (!form.source || form.source === s.id)).length
+  const bad =
+    !(begin <= end) ||
+    (byClock && form.clockBegin != null && form.clockEnd != null && form.clockBegin > form.clockEnd)
+  const matches = useMemo(
+    () => (bad ? 0 : filterHits(d.data.hits, d.data.sources, form).length),
+    [form, d.data.sources, d.data.hits, bad],
+  )
+  const localValue = (n?: number) => (n == null ? '' : wallClock(n, 0).replace(' ', 'T'))
+  const toWall = (v: string) => (v ? Date.parse(v + 'Z') : undefined)
   const apply = () => {
     if (bad) return
     if (form.source && form.source !== d.active?.id) d.openSource(d.sourceMap.get(form.source)!, false)
-    const { target, query, begin, end, source, order, area } = form
-    d.change({ target, query, begin, end, source, order, area }, true)
+    const { target, query, begin, end, source, order, area, movement, direction, clockBegin, clockEnd } = form
+    d.change(
+      { target, query, begin, end, source, order, area, movement, direction, clockBegin, clockEnd },
+      true,
+    )
     d.close()
   }
   return (
     <Modal
       title="筛选与排序"
-      width={514}
+      width={572}
       close={d.close}
       actions={
         <>
@@ -267,6 +265,7 @@ function Filters() {
           >
             全部重置
           </button>
+          <span className="fine">{bad ? '请检查时间' : '当前符合 ' + matches + ' 条'}</span>
           <div className="grow" />
           <button className="secondary" onClick={d.close}>
             取消
@@ -290,47 +289,150 @@ function Filters() {
         onChange={(e) => patch({ query: e.target.value })}
       />
       <h4>目标类别</h4>
-      <Targets compact value={form.target} change={(target) => patch({ target })} />
-      <h4>录像来源</h4>
-      <select
-        className="block"
-        aria-label="录像来源"
-        value={form.source}
-        onChange={(e) =>
-          patch({
-            source: e.target.value,
-            area: form.area?.source === e.target.value ? form.area : undefined,
-          })
-        }
-      >
-        <option value="">全部录像</option>
-        {d.data.sources.map((s, i) => (
-          <option key={s.id} value={s.id}>
-            {i + 1}. {titleOf(s)}
-          </option>
-        ))}
-      </select>
-      <h4>片内时间范围</h4>
-      <div className="row">
-        <input
-          className="grow"
-          aria-label="片内开始"
-          value={form.begin}
-          onChange={(e) => patch({ begin: e.target.value })}
-          placeholder="片头"
-        />
-        <span className="muted">至</span>
-        <input
-          className="grow"
-          aria-label="片内结束"
-          value={form.end}
-          onChange={(e) => patch({ end: e.target.value })}
-          placeholder="片尾"
-        />
+      <Targets compact value={form.target} change={(target) => patch({ target, movement: undefined })} />
+      <div className="quick-targets">
+        <button
+          className={cn('soft', form.movement === 'person' && 'toggled')}
+          onClick={() => patch({ target: [1], movement: form.movement === 'person' ? undefined : 'person' })}
+        >
+          只标了人
+        </button>
+        <button
+          className={cn('soft', form.movement === 'rider' && 'toggled')}
+          onClick={() => patch({ target: [1], movement: form.movement === 'rider' ? undefined : 'rider' })}
+        >
+          人和两轮车同框
+        </button>
+        <button
+          className={cn('soft', form.target.join() === '2,4,9' && 'toggled')}
+          onClick={() => patch({ target: [2, 4, 9], movement: undefined })}
+        >
+          两轮车
+        </button>
+        <button
+          className={cn('soft', form.target.join() === '6,8' && 'toggled')}
+          onClick={() => patch({ target: [6, 8], movement: undefined })}
+        >
+          公交与卡车
+        </button>
       </div>
-      <p className={cn('smalltext', bad ? 'warning' : 'muted')}>
-        {bad ? '请按时分秒填写，结束时间不能早于开始时间。' : '支持秒数或 00:01:30，每份原片从零开始计算。'}
-      </p>
+      <div className="filter-pair">
+        <div>
+          <h4>录像来源</h4>
+          <select
+            className="block"
+            aria-label="录像来源"
+            value={form.source}
+            onChange={(e) =>
+              patch({
+                source: e.target.value,
+                area: form.area?.source === e.target.value ? form.area : undefined,
+              })
+            }
+          >
+            <option value="">全部录像</option>
+            {d.data.sources.map((s, i) => (
+              <option key={s.id} value={s.id}>
+                {i + 1}. {titleOf(s)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <h4>画面内移动方向</h4>
+          <select
+            className="block"
+            aria-label="移动方向"
+            value={form.direction || ''}
+            onChange={(e) => patch({ direction: (e.target.value || undefined) as View['direction'] })}
+          >
+            <option value="">不限方向</option>
+            {Object.entries(directions).map(([id, text]) => (
+              <option key={id} value={id}>
+                {text}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      {form.direction && (
+        <p className="smalltext muted">按画面里起点到终点的主要方向估算。折返或方向不清的目标可能被过滤。</p>
+      )}
+      <div className="row time-type">
+        <h4>时间范围</h4>
+        <div className="grow" />
+        <button
+          className={cn('plain', !byClock && 'accent')}
+          onClick={() => {
+            timing(false)
+            patch({ clockBegin: undefined, clockEnd: undefined })
+          }}
+        >
+          片内时间
+        </button>
+        <button
+          className={cn('plain', byClock && 'accent')}
+          onClick={() => {
+            timing(true)
+            patch({ begin: '', end: '', order: 'clock' })
+          }}
+        >
+          拍摄时间
+        </button>
+      </div>
+      {byClock ? (
+        <>
+          <div className="row wall-inputs">
+            <input
+              type="datetime-local"
+              step="1"
+              aria-label="起始拍摄时间"
+              value={localValue(form.clockBegin)}
+              onChange={(e) => patch({ clockBegin: toWall(e.target.value) })}
+            />
+            <span className="muted">至</span>
+            <input
+              type="datetime-local"
+              step="1"
+              aria-label="结束拍摄时间"
+              value={localValue(form.clockEnd)}
+              onChange={(e) => patch({ clockEnd: toWall(e.target.value) })}
+            />
+          </div>
+          <p className={cn('smalltext', bad || !ready ? 'warning' : 'muted')}>
+            {bad
+              ? '结束时间不能早于开始时间。'
+              : ready
+                ? '范围内有 ' + ready + ' 份已校准录像，填写时间后会排除未校准的录像。'
+                : '当前没有已校准的录像。请先在回放区点「校准时间」。'}
+          </p>
+        </>
+      ) : (
+        <>
+          <div className="row">
+            <input
+              className="grow"
+              aria-label="片内开始"
+              value={form.begin}
+              onChange={(e) => patch({ begin: e.target.value })}
+              placeholder="片头"
+            />
+            <span className="muted">至</span>
+            <input
+              className="grow"
+              aria-label="片内结束"
+              value={form.end}
+              onChange={(e) => patch({ end: e.target.value })}
+              placeholder="片尾"
+            />
+          </div>
+          <p className={cn('smalltext', bad ? 'warning' : 'muted')}>
+            {bad
+              ? '请按时分秒填写，结束时间不能早于开始时间。'
+              : '支持秒数或 00:01:30，每份原片从零开始计算。'}
+          </p>
+        </>
+      )}
       <h4>排列顺序</h4>
       <select
         className="block"
@@ -346,13 +448,14 @@ function Filters() {
       <div className="row area-row">
         <button
           className="soft"
+          disabled={bad}
           onClick={() => {
+            apply()
             d.setAreas(true)
-            d.close()
           }}
         >
           <Scan />
-          在当前画面圈选区域
+          应用并在画面上圈选
         </button>
         {form.area && (
           <button className="plain" onClick={() => patch({ area: undefined })}>
@@ -530,7 +633,9 @@ function Jump() {
   const valid = t != null && Number.isFinite(t) && t <= (d.active?.meta?.duration || Infinity)
   const go = () => {
     if (valid) {
-      d.go(d.active!.id, t!, false, d.selected?.id, false)
+      // The time shown to the operator is rounded to the nearest millisecond.
+      // Include the last microsecond that still rounds to that displayed time.
+      d.go(d.active!.id, t === 0 ? 0 : t! + 0.000499, false, d.selected?.id, false)
       d.close()
     }
   }
@@ -573,7 +678,14 @@ function Classify() {
       close={d.close}
       actions={
         <>
-          <button className="plain" onClick={() => select(item.original || item.labels)}>
+          <button
+            className="plain"
+            disabled={!item.original}
+            onClick={() => {
+              void d.mark([item.id], { restoreLabels: true })
+              d.close()
+            }}
+          >
             恢复原类别
           </button>
           <div className="grow" />

@@ -3,12 +3,9 @@ from __future__ import annotations
 import base64
 import io
 import math
-import os
 from contextlib import contextmanager
-from pathlib import Path
 
 import av
-from PIL import Image
 
 av.logging.set_level(av.logging.ERROR)
 
@@ -108,16 +105,3 @@ def get_frame(source, t, limit=None):
         if last is None:
             raise MediaError("未能定位到该画面，请检查原片。")
         return still(last, limit), position(last, base)
-
-
-def write_shot(source, folder, event):
-    image, actual = get_frame(source, event["shot"], 1600)
-    if abs(actual - event["shot"]) > .01:
-        raise MediaError("抓拍时间与原片不一致，请检查录像时间戳。")
-    dest = Path(folder) / (event["key"] + ".jpg")
-    for thumb, limit in ((False, 1600), (True, 560)):
-        image.thumbnail((limit, limit), Image.Resampling.LANCZOS)
-        file = dest.with_suffix(".small.jpg") if thumb else dest
-        tmp = file.with_suffix(".tmp")
-        tmp.write_bytes(jpeg(image, 85 if thumb else 92))
-        os.replace(tmp, file)

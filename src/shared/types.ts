@@ -69,6 +69,7 @@ export type Hit = {
   box: Box
   route: [number, ...Box][]
   labels: Label[]
+  possible?: Label[]
   original?: Label[]
   weak: boolean
   peak: number
@@ -79,9 +80,17 @@ export type Hit = {
   dismissed: boolean
 }
 export type Review = 'new' | 'seen' | 'check'
-export type Mark = Partial<Pick<Hit, 'star' | 'note' | 'review' | 'labels' | 'dismissed'>>
+export type Mark = Partial<Pick<Hit, 'star' | 'note' | 'review' | 'labels' | 'dismissed'>> & {
+  restoreLabels?: boolean
+}
+export const directions = { left: '向左', right: '向右', up: '向上', down: '向下' } as const
+export const movementTypes = { person: '只标了人', rider: '人和两轮车同框' } as const
 export type View = {
   target: Label[]
+  direction?: keyof typeof directions
+  movement?: keyof typeof movementTypes
+  clockBegin?: number
+  clockEnd?: number
   source: string
   mode: 'all' | Review | 'star' | 'weak' | 'dismissed' | 'manual'
   begin: string
@@ -213,7 +222,11 @@ export type Methods = {
   stats: () => Promise<{ free: number; cache: number; core: number; location: string }>
   diagnose: () => Promise<string>
 }
-export type Api = Methods & { os: string; on: (fn: (event: Tick) => void) => () => void }
+export type Api = Methods & {
+  os: string
+  on: (fn: (event: Tick) => void) => () => void
+  flush: (id: string, view: View, pending?: { id: string; note: string }) => boolean
+}
 declare global {
   interface Window {
     omni: Api

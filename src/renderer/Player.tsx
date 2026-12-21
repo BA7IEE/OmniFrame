@@ -1,5 +1,4 @@
 import {
-  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -9,37 +8,21 @@ import {
   type ReactNode,
 } from 'react'
 import {
-  ArrowLeft,
-  ArrowRight,
-  ArrowDownToLine,
-  Bookmark,
   Camera,
   Check,
   CheckCircle2,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   CircleAlert,
   Clock3,
-  Copy,
-  Crop,
   Crosshair,
   Download,
-  Expand,
   EyeOff,
   FileVideo,
   Flag,
   Focus,
-  FolderOpen,
-  Fullscreen,
-  Image,
   Info,
   Link2,
   Maximize,
   Minimize,
-  MoreHorizontal,
-  MousePointer2,
-  Move,
   NotebookPen,
   Pause,
   PencilLine,
@@ -53,19 +36,25 @@ import {
   Star,
   StepBack,
   StepForward,
-  Tag,
   Timer,
-  Volume1,
   Volume2,
   VolumeX,
-  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
-import { api, Busy, cn, IconButton, LabelIcon, Popover, Modal } from './common'
+import { api, Busy, cn, IconButton, LabelIcon, Popover } from './common'
 import { useDesk } from './studio'
 import { type Hit, type Source, type Box, type Preferences, names } from '../shared/types'
-import { time, wallClock, parseTime, videoURL, posterURL, titleOf, focusBox } from '../shared/logic'
+import {
+  time,
+  wallClock,
+  videoURL,
+  posterURL,
+  titleOf,
+  focusBox,
+  alternatives,
+  uncertain as needsCheck,
+} from '../shared/logic'
 import { BoxOutline, Still } from './Results'
 
 const behavior: Record<Preferences['loop'], string> = {
@@ -316,7 +305,6 @@ function Review({ item }: { item: Hit }) {
   const d = useDesk()
   const [note, set] = useState(item.note)
   const original = useRef(item.note)
-  const focused = useRef(false)
   function flush() {
     if (original.current === note) return
     original.current = note
@@ -328,9 +316,16 @@ function Review({ item }: { item: Hit }) {
     const timer = setTimeout(() => latest.current(), 350)
     return () => clearTimeout(timer)
   }, [note])
-  useEffect(() => () => latest.current(), [])
+  useEffect(
+    () => () => {
+      latest.current()
+      if (d.pendingNote.current?.id === item.id) d.pendingNote.current = undefined
+    },
+    [],
+  )
   const mark = (m: Parameters<typeof d.mark>[1]) => void d.mark([item.id], m)
-  const uncertain = item.weak || item.labels.includes(9)
+  const uncertain = needsCheck(item)
+  const possible = alternatives(item)
   const d0 = d.selected!.start,
     d1 = d.selected!.end
   const s = d.active!
@@ -375,7 +370,9 @@ function Review({ item }: { item: Hit }) {
       {uncertain && !item.original && (
         <div className="warning-line">
           <CircleAlert size={13} />
-          这条线索的类别或移动情况需要人工确认。
+          {possible.length
+            ? '部分画面疑似' + possible.map((k) => names[k]).join('或') + '，请核对后用铅笔修正。'
+            : '这条线索的类别或移动情况需要人工确认。'}
         </div>
       )}
       <div className="review-actions">
@@ -412,7 +409,10 @@ function Review({ item }: { item: Hit }) {
           value={note}
           maxLength={2000}
           rows={2}
-          onChange={(e) => set(e.target.value)}
+          onChange={(e) => {
+            d.pendingNote.current = { id: item.id, note: e.target.value }
+            set(e.target.value)
+          }}
           onBlur={flush}
         />
       </label>
@@ -447,6 +447,13 @@ export function Viewer() {
   const resetZoom = () => {
     setZoom(1)
     pan([0, 0])
+  }
+  function finishSegment() {
+    const { d } = latest.current
+    if (!d.reel || endAction.current) return
+    endAction.current = true
+    video.current?.pause()
+    d.move(1, true)
   }
   function changeZoom(by: number) {
     const z = clamp(zoom + by * 0.5, 1, 6)
@@ -506,6 +513,7 @@ export function Viewer() {
     if (!hit) return
     pause()
     seek(hit.shot, true)
+    watching.current = true
     endAction.current = false
   }
   async function pin(start = d.clock.current, end?: number) {
@@ -519,7 +527,18 @@ export function Viewer() {
       d.go(s.id, item.shot, false, item.id)
       d.message(end ? '已保存选段并标为重点。' : '已手动保存当前帧并标为重点。', '查看手动记录', () =>
         d.change(
-          { mode: 'manual', target: [], begin: '', end: '', source: s.id, query: '', area: undefined },
+          {
+            mode: 'manual',
+            target: [],
+            begin: '',
+            end: '',
+            source: s.id,
+            query: '',
+            area: undefined,
+            direction: undefined,
+            clockBegin: undefined,
+            clockEnd: undefined,
+          },
           true,
         ),
       )
@@ -574,7 +593,11 @@ export function Viewer() {
     const direct = !!action && action.id === s.id
     const t = direct ? action.t : 0
     endAction.current = false
-    watching.current = !!(direct && action.play && hit)
+    watching.current = !!(
+      direct &&
+      hit &&
+      (action.play || (t >= hit.start - d.prefs.pre && t < hit.end + d.prefs.tail))
+    )
     p.pause()
     resetZoom()
     report(t, true)
@@ -594,6 +617,10 @@ export function Viewer() {
       if (!p.paused) report(meta.mediaTime)
       else if (Math.abs(p.currentTime - meta.mediaTime) < 0.0005) report(meta.mediaTime, true)
       const { hit, d, total } = latest.current
+      if (d.segment && !p.paused && meta.mediaTime >= d.segment.end - 0.0001) {
+        finishSegment()
+        return
+      }
       if (
         hit &&
         watching.current &&
@@ -677,6 +704,12 @@ export function Viewer() {
             }}
             onEnded={() => {
               playState(false)
+              if (d.reel) {
+                finishSegment()
+                return
+              }
+              if (endAction.current || !hit || !watching.current || d.prefs.loop === 'full') return
+              endAction.current = d.prefs.loop !== 'loop'
               if (hit && watching.current && d.prefs.loop === 'next') d.move(1, true)
               if (hit && watching.current && d.prefs.loop === 'loop') {
                 seek(hit.start - d.prefs.pre)
@@ -737,13 +770,19 @@ export function Viewer() {
           now={now}
           pause={pause}
           seek={(t) => {
+            if (d.segment && (t < d.segment.start || t >= d.segment.end)) d.stopReel()
             endAction.current = false
             watching.current = false
             seek(t)
           }}
         />
         <div className="transport">
-          {button('上一条抓拍（↑）', <SkipBack />, () => d.move(-1), !d.filtered.length || d.index === 0)}
+          {button(
+            d.reel ? '上一段（↑）' : '上一条抓拍（↑）',
+            <SkipBack />,
+            () => d.move(-1),
+            d.reel ? !d.reel.index : !d.filtered.length || d.index === 0,
+          )}
           {button('上一帧（←）', <StepBack />, () => step(-1), showIssue)}
           {button(
             playing ? '暂停（空格）' : '播放（空格）',
@@ -754,48 +793,56 @@ export function Viewer() {
           )}
           {button('下一帧（→）', <StepForward />, () => step(1), showIssue)}
           {button(
-            '下一条抓拍（↓）',
+            d.reel ? '下一段（↓）' : '下一条抓拍（↓）',
             <SkipForward />,
             () => d.move(1),
-            !d.filtered.length || d.index === d.filtered.length - 1,
+            d.reel
+              ? d.reel.index + 1 >= d.reel.segments.length
+              : !d.filtered.length || d.index === d.filtered.length - 1,
           )}
           <div className="grow" />
-          <Popover
-            title="片段播放方式"
-            buttonClass="icon"
-            label={
-              d.prefs.loop === 'loop' ? (
-                <Repeat />
-              ) : d.prefs.loop === 'next' ? (
-                <SkipForward />
-              ) : d.prefs.loop === 'full' ? (
-                <FileVideo />
-              ) : (
-                <Timer />
-              )
-            }
-            width={176}
-          >
-            {(close) => (
-              <>
-                {(Object.keys(behavior) as Preferences['loop'][]).map((v) => (
-                  <button
-                    className="menu-line"
-                    key={v}
-                    onClick={() => {
-                      d.apply({ loop: v })
-                      watching.current = !!hit
-                      close()
-                    }}
-                  >
-                    {behavior[v]}
-                    <div className="grow" />
-                    {d.prefs.loop === v && <Check />}
-                  </button>
-                ))}
-              </>
-            )}
-          </Popover>
+          {d.reel ? (
+            <IconButton title="结束跳空连播" className="toggled" onClick={d.stopReel}>
+              <SkipForward />
+            </IconButton>
+          ) : (
+            <Popover
+              title="片段播放方式"
+              buttonClass="icon"
+              label={
+                d.prefs.loop === 'loop' ? (
+                  <Repeat />
+                ) : d.prefs.loop === 'next' ? (
+                  <SkipForward />
+                ) : d.prefs.loop === 'full' ? (
+                  <FileVideo />
+                ) : (
+                  <Timer />
+                )
+              }
+              width={176}
+            >
+              {(close) => (
+                <>
+                  {(Object.keys(behavior) as Preferences['loop'][]).map((v) => (
+                    <button
+                      className="menu-line"
+                      key={v}
+                      onClick={() => {
+                        d.apply({ loop: v })
+                        watching.current = !!hit
+                        close()
+                      }}
+                    >
+                      {behavior[v]}
+                      <div className="grow" />
+                      {d.prefs.loop === v && <Check />}
+                    </button>
+                  ))}
+                </>
+              )}
+            </Popover>
+          )}
           <Popover title="播放速度" buttonClass="plain speed" label={d.prefs.speed + '×'} width={106}>
             {(close) => (
               <>
@@ -866,13 +913,23 @@ export function Viewer() {
       </div>
       <div className="player-detail">
         <div className="detail-top">
-          <strong>{hit ? '抓拍复查' : '原片回看'}</strong>
+          <strong>{d.reel ? '跳过空白连播' : hit ? '抓拍复查' : '原片回看'}</strong>
+          {d.reel && (
+            <span className="fine digits">
+              {d.reel.index + 1} / {d.reel.segments.length} 段
+            </span>
+          )}
           {hit && d.index >= 0 && (
             <span className="fine digits">
               {d.index + 1} / {d.filtered.length}
             </span>
           )}
           <span className="grow" />
+          {d.reel && (
+            <button className="plain accent" onClick={d.stopReel}>
+              停止连播
+            </button>
+          )}
           {hit && (
             <>
               <button className="plain" onClick={() => d.openHit(hit)}>
@@ -886,7 +943,18 @@ export function Viewer() {
             </>
           )}
         </div>
-        {hit ? (
+        {d.segment && d.reel ? (
+          <div className="file-overview reel-overview">
+            <div className="digits">
+              {time(d.segment.start, true)} — {time(d.segment.end, true)}　{d.segment.ids.length} 条抓拍
+            </div>
+            <p>只连播开始时已筛出的片段，重叠的时间只播一次。点抓拍可以单独复查，不会自动标为已看。</p>
+            <button className="soft small" onClick={() => d.playReel(d.reel!.index, d.reel!.segments)}>
+              <RotateCcw />
+              重播这一段
+            </button>
+          </div>
+        ) : hit ? (
           <Review key={hit.id} item={hit} />
         ) : (
           <div className="file-overview">

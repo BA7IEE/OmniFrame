@@ -173,12 +173,29 @@ try {
   }
   await inspect('找人', 'people')
   await inspect('找车', 'vehicle')
+  await btn('跳过空白连播').click()
+  await page.waitForFunction(() => !document.querySelector('video')?.paused)
+  const windows = page.locator('.reel-bar span')
+  const firstSegment = await windows.innerText()
+  assert.match(firstSegment, /^1 \/ \d+ 段/)
+  const total = Number(firstSegment.split('/')[1].trim().split(' ')[0])
+  assert.ok(total >= 2 && total <= data.hits.length)
+  await btn('下一段（↓）').click()
+  await page.waitForFunction(
+    () =>
+      document.querySelector('.reel-bar span')?.innerText.startsWith('2 /') &&
+      !document.querySelector('video')?.paused,
+  )
+  await btn('停止连播').click()
+  await page.waitForFunction(() => document.querySelector('video')?.paused)
+  console.log('Merged playback of vehicle results', total, 'segments')
   const end = await state()
   assert.deepEqual(
     data.hits.map((h) => h.id),
     end.hits.map((h) => h.id),
   )
   assert.ok(end.sources.every((s) => s.status === 'done'))
+  assert.ok(end.hits.every((h) => h.review === 'new'))
   const summary = { os: process.platform, arch: process.arch, elapsed: seconds(), report }
   await writeFile(join(output, 'real-results.json'), JSON.stringify(summary, null, 2))
   if (process.env.GITHUB_STEP_SUMMARY) {

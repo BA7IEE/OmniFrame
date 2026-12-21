@@ -48,7 +48,7 @@ def aligns(a, b):
             return False
         if min(len(ar), len(br)) < 5 and gap <= .45 and close < 1.33 and similarity > .42:
             return True
-        if similarity < -.1 and close > .45:
+        if similarity < -.1 and (close > .45 or gap > .75):
             return False
         return same_family and close < (.83 if same else .59) and (gap < .96 or same)
     times = [q[0] for q in min((ar, br),key=len) if b["start"]-.01 <= q[0] <= min(a["end"], b["end"])+.01]
@@ -87,6 +87,11 @@ def join(a, b):
     combined.update(start=min(a["start"],b["start"]), end=max(a["end"],b["end"]),
                     route=path[::max(1,math.ceil(len(path)/400))],
                     weak=(a["weak"] and b["weak"]), peak=max(a["peak"],b["peak"]))
+    if set(pick["labels"]) & MOTORS and set(other["labels"]) & MOTORS:
+        support = set(pick.get("possible", [])) | set(other.get("possible", []))
+        if other["peak"] >= max(.52, combined["peak"]*.63):
+            support.update(other["labels"])
+        combined["possible"] = sorted(support - set(pick["labels"]))
     if len(other["labels"])>1 and len(pick["labels"])==1 and other["peak"]>=.4:
         combined.update(labels=other["labels"],box=other["box"],shot=other["shot"])
     elif bool(MOTORS.intersection(a["labels"])) != bool(MOTORS.intersection(b["labels"])) and len(combined["labels"]) == 1:
@@ -96,6 +101,8 @@ def join(a, b):
             combined.update(labels=[1,9], weak=True)
             person = a if 1 in a["labels"] else b
             combined.update(box=person["box"],shot=person["shot"])
+    if not MOTORS.intersection(combined["labels"]):
+        combined["possible"] = []
     return combined
 
 
@@ -108,10 +115,11 @@ class Passages:
     def advance(self, t, detections):
         while self.riders and t-self.riders[0].t > 15:
             self.riders.popleft()
-        for p in candidates(t, detections):
+        points = candidates(t, detections)
+        for p in points:
             if len(p.scores)>1 and p.confidence >= .28 and (p.change < 0 or p.change > .065):
                 self.riders.append(p)
-        return self._update(t, self.tracker.advance(t,detections))
+        return self._update(t, self.tracker.match(t,points))
 
     def expire(self):
         return self._update(math.inf, self.tracker.expire())
@@ -127,7 +135,7 @@ class Passages:
                           distance(p.box, at(e["route"],p.t))<.8]
                 if len(riders)>=2 and riders[-1].t - riders[0].t >= .13:
                     best = max(riders, key=lambda p:p.quality)
-                    e.update(labels=[1,9],weak=True,shot=best.t,box=best.box)
+                    e.update(labels=[1,9],possible=[],weak=True,shot=best.t,box=best.box)
             self.waiting.append(e)
         output = []
         if not self.waiting or t - min(e["end"] for e in self.waiting) < 3.6:

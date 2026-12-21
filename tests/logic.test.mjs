@@ -27,6 +27,7 @@ const {
   wallClock,
   targetName,
   focusBox,
+  playWindows,
   readable,
   percent,
   Library,
@@ -52,10 +53,21 @@ const hits = [
   route: [],
   dismissed: false,
   note: '',
+  shot: v.start + 0.5,
   end: v.start + 1,
   ...v,
 }))
 const filtered = (options) => filterHits(hits, sources, { ...initialView, ...options }).map((h) => h.id)
+test('cards are ordered by the time printed on them, including overlapping movements', () => {
+  const crossing = [
+    { ...hits[0], start: 0, shot: 12, end: 14 },
+    { ...hits[2], start: 3, shot: 5, end: 6 },
+  ]
+  assert.deepEqual(
+    filterHits(crossing, sources, initialView).map((h) => h.shot),
+    [5, 12],
+  )
+})
 
 test('people, vehicles, riders, individual classes and dismissed records', () => {
   assert.deepEqual(filtered({ target: [1] }), ['walking', 'rider'])
@@ -131,4 +143,93 @@ test('target overlay follows nearby observations and hides in gaps', () => {
   assert.deepEqual(focusBox(hit, 1.5), [0.2, 0, 0.4, 0.3])
   for (const t of [0, 2.1, 3, 4.1]) assert.equal(focusBox(hit, t), undefined)
   assert.equal(focusBox({ ...hit, manual: true }, 1.5), undefined)
+})
+test('credible alternative is discoverable until manually reviewed, always a single card', () => {
+  const car = { ...hits[1], possible: [8] }
+  for (const target of [[8], [3], [3, 8], vehicleLabels])
+    assert.equal(filterHits([car], sources, { ...initialView, target }).length, 1)
+  assert.equal(filterHits([car], sources, { ...initialView, query: '疑似卡车' }).length, 1)
+  assert.equal(filterHits([{ ...car, original: [3] }], sources, { ...initialView, target: [8] }).length, 0)
+})
+test('quick person & rider choices combine with a camera, notes and other filters', () => {
+  assert.deepEqual(filtered({ movement: 'person' }), ['walking'])
+  assert.deepEqual(filtered({ movement: 'rider' }), ['rider'])
+  assert.deepEqual(filtered({ movement: 'rider', target: vehicleLabels }), ['rider'])
+  assert.deepEqual(filtered({ movement: 'rider', source: 'b' }), [])
+})
+test('calibrated filters include crossings at the window edge and skip unsynchronised files', () => {
+  assert.deepEqual(filtered({ clockBegin: 0, clockEnd: 11000, order: 'clock' }), ['car', 'walking'])
+  assert.deepEqual(filtered({ clockBegin: 12000 }), ['walking', 'rider'])
+  assert.deepEqual(filtered({ clockBegin: 12001 }), ['rider'])
+  const stamp = Date.UTC(2026, 11, 31, 23, 59, 58)
+  const rows = filterHits(hits, [{ ...sources[0], clock: stamp }], {
+    ...initialView,
+    clockBegin: stamp + 2000,
+    clockEnd: stamp + 5000,
+  })
+  assert.deepEqual(
+    rows.map((h) => h.id),
+    ['walking'],
+  )
+  assert.equal(wallClock(stamp, 2), '2027-01-01 00:00:00')
+})
+test('direction is based on the frame aspect ratio. Thin gates exclude gaps and manual shots', () => {
+  const route = [
+    [3, 0.12, 0.1, 0.22, 0.2],
+    [3.25, 0.66, 0.76, 0.76, 0.86],
+  ]
+  const hit = { ...hits[0], route }
+  const check = (row, opts, source = sources[0]) =>
+    filterHits([row], [source], { ...initialView, ...opts }).length
+  const gate = { area: { source: 'a', rect: [0.39, 0.4, 0.42, 0.49] } }
+  assert.equal(check(hit, { ...gate, direction: 'right' }), 1)
+  assert.equal(check(hit, { direction: 'down' }), 0)
+  assert.equal(check(hit, { direction: 'down' }, { ...sources[0], meta: { width: 9, height: 16 } }), 1)
+  assert.equal(check({ ...hit, route: [[1, ...route[0].slice(1)], route[1]] }, gate), 0)
+  assert.equal(check({ ...hit, manual: true }, gate), 0)
+  assert.equal(check({ ...hit, route: [[1, ...route[1].slice(1)], route[0]] }, { direction: 'left' }), 1)
+  assert.equal(check({ ...hit, route: [] }, { direction: 'right' }), 0)
+})
+test('a failed import rolls the queued files and project out of memory with SQLite', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'omni-store-'))
+  const db = new Library(dir)
+  const p = { id: 'p', name: 'demo', rate: 5, created: 1, view: initialView }
+  const f = { id: 'f', name: 'test.mp4', batch: 'p', status: 'queued', at: 0, meta: { duration: 2 } }
+  db.saveProject(p)
+  db.saveSource(f)
+  db.workspace('p', 'test')
+  assert.throws(() =>
+    db.transaction(() => {
+      db.saveProject({ ...p, id: 'q' })
+      db.saveSource({ ...f, id: 'g', batch: 'q' })
+      db.current = 'q'
+      db.saveSource({ ...f, id: 'h', batch: 'missing' })
+    }),
+  )
+  assert.deepEqual([...db.projects.keys()], ['p'])
+  assert.deepEqual([...db.sources.keys()], ['f'])
+  assert.equal(db.source('f').status, 'queued')
+  assert.equal(db.current, 'p')
+  db.close()
+})
+test('skip empty time once per recording. Overlap and playback padding never duplicate a window', () => {
+  const list = [
+    { ...hits[1], id: 'same-clock', start: 4, end: 6 },
+    { ...hits[0], id: 'second', start: 21, end: 24 },
+    { ...hits[0], id: 'first', start: 0, end: 3 },
+    { ...hits[0], id: 'earlier', start: 4, end: 7 },
+    { ...hits[0], id: 'nested', start: 4, end: 5 },
+  ]
+  const plan = playWindows(list, [{ ...sources[0], meta: { duration: 24 } }, sources[1]], 1, 2)
+  assert.deepEqual(
+    plan.map(({ source, start, end, ids }) => [source, start, end, ids]),
+    [
+      ['b', 3, 8, ['same-clock']],
+      ['a', 20, 24, ['second']],
+      ['a', 0, 9, ['first', 'earlier', 'nested']],
+    ],
+  )
+  assert.equal(playWindows(list, sources, 0, 0).length, 4)
+  assert.equal(playWindows([], sources, 1, 1).length, 0)
+  assert.equal(playWindows([{ ...hits[0], start: 0, end: 0 }], sources, 0, 0)[0].end, 0.2)
 })

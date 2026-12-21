@@ -5,7 +5,7 @@ import { constants } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import type { Library } from './store'
 import { names, states, rates, type Hit, type ExportRequest, type Tick, type Source } from '../shared/types'
-import { time, wallClock } from '../shared/logic'
+import { time, wallClock, alternatives, uncertain } from '../shared/logic'
 import { agrees, inside, simpleError } from './files'
 import { worker } from './worker'
 
@@ -183,7 +183,15 @@ function line(hit: Hit, s: Source, key: string, picture: string, clip: string, s
     s.clock == null ? '' : wallClock(s.clock, hit.shot),
     hit.dismissed ? '已排除' : { new: '未看', seen: '已看', check: '待核实' }[hit.review],
     hit.star ? '是' : '否',
-    hit.weak || hit.labels.includes(9) ? '需核对' : '',
+    alternatives(hit).length
+      ? '疑似' +
+        alternatives(hit)
+          .map((k) => names[k])
+          .join('或') +
+        '，需核对'
+      : uncertain(hit)
+        ? '需核对'
+        : '',
     hit.note,
     hit.manual ? '手动' : hit.original ? '人工修订' : '自动',
     states[s.status],

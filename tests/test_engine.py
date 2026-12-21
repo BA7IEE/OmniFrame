@@ -45,11 +45,33 @@ class Motion(unittest.TestCase):
     def test_single_flash(self):
         self.assertEqual(passage([[],[[3,.91,.1,.1,.56,.4,.6]],[]]),[])
 
+    def test_mixed_vehicle_classification_is_one_result(self):
+        frames=[[[8 if i==7 else 3,.8,i*.03,.12,i*.03+.15,.36,.4]] for i in range(12)]
+        hits=passage(frames)
+        self.assertEqual(len(hits),1)
+        self.assertEqual(hits[0]['labels'],[3])
+        self.assertEqual(hits[0]['possible'],[8])
+
     def test_motion_after_a_pause(self):
         frames=[[[1,.9,i*.03,.2,i*.03+.1,.5,.3]] for i in range(15)]
         hits=passage(frames+[[]]*30+frames)
         self.assertEqual(len(hits),2)
         self.assertLess(hits[0]['end'],hits[1]['start'])
+
+    def test_crowd_does_not_link_across_a_long_occlusion(self):
+        # Two unrelated, close paths separated by a full second. Seven
+        # stationary neighbours must neither move nor bridge that gap.
+        background = [[1,.8,.05+i*.12,.1,.1+i*.12,.26,0] for i in range(7)]
+        frames=[]
+        for i in range(35):
+            if 14 <= i < 20:
+                frames.append(background)
+                continue
+            x = (.15+i*.02) if i<14 else (.42-(i-20)*.02)
+            frames.append([[1,.86,x,.4,x+.09,.71,.45]]+background)
+        hits=passage(frames)
+        self.assertEqual(len(hits),2)
+        self.assertTrue(all(h['end']<3 or h['start']>=4 for h in hits))
 
 
 class Files(unittest.TestCase):

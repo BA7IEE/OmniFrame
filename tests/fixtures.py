@@ -45,12 +45,12 @@ def fixture(name, moving=True, portrait=False, irregular=False):
         track = out.add_stream('libx264', rate=10)
         track.codec_context.width,track.codec_context.height = ((360,640) if portrait else (640,360))
         track.codec_context.pix_fmt = 'yuv420p'
-        track.time_base = track.codec_context.time_base = Fraction(1,1000)
+        track.time_base = track.codec_context.time_base = Fraction(1,10000)
         track.codec_context.options = {'preset':'veryfast','crf':'17','bf':'0','g':'10'}
         for i in range(60):
             f = av.VideoFrame.from_image(scene(18 + (i*6 if moving else 0), track.codec_context.width, track.codec_context.height))
-            f.time_base = Fraction(1,1000)
-            f.pts = 100*i + (23 if irregular and i%2 else 0)
+            f.time_base = Fraction(1,10000)
+            f.pts = 1000*i + (230 if irregular and i%2 else 0) + (2 if irregular and i==31 else 0)
             for pkt in track.encode(f):
                 out.mux(pkt)
         for pkt in track.encode():

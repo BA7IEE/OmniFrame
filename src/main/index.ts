@@ -188,6 +188,15 @@ if (!app.requestSingleInstanceLock()) {
       core = new Service(() => window!, notify)
       serve(session.defaultSession, core.db)
       installMenu()
+      // Only used at window teardown. A queued invoke can lose the final
+      // note or seek when the renderer exits immediately afterwards.
+      ipcMain.on('flush-workspace', (event, id, view, pending) => {
+        try {
+          event.returnValue = !!(trusted(event) && core?.flush(id, view, pending))
+        } catch {
+          event.returnValue = false
+        }
+      })
       ipcMain.handle('command', async (event, name: string, ...args: unknown[]) => {
         if (!trusted(event) || !core || !Object.hasOwn(core.methods, name)) throw Error('无法执行此操作')
         try {

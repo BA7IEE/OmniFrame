@@ -65,7 +65,12 @@ export async function signature(path: string, size: number) {
 export async function agrees(s: Source) {
   try {
     const f = await stat(s.path)
-    return f.isFile() && f.size === s.size && Math.abs(f.mtimeMs - s.mtime) < 0.01
+    return (
+      f.isFile() &&
+      f.size === s.size &&
+      Math.abs(f.mtimeMs - s.mtime) < 0.01 &&
+      (!s.signature || (await signature(s.path, f.size)) === s.signature)
+    )
   } catch {
     return false
   }

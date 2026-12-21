@@ -60,8 +60,15 @@ function validateView(view: View): View {
   )
     throw Error('选区无效')
   const num = (value: string) => (Number.isFinite(parseTime(value)) ? value : '')
+  const wall = (value?: number) =>
+    value != null && bounded(value, -2208988800000, 32503680000000) ? value : undefined
   return {
     target: [...new Set(view.target)],
+    direction:
+      view.direction && ['up', 'left', 'right', 'down'].includes(view.direction) ? view.direction : undefined,
+    movement: view.movement && ['person', 'rider'].includes(view.movement) ? view.movement : undefined,
+    clockBegin: wall(view.clockBegin),
+    clockEnd: wall(view.clockEnd),
     order: view.order,
     mode: view.mode,
     source: clean(view.source),
@@ -77,7 +84,9 @@ function validateView(view: View): View {
 }
 function validatePrefs(p: Preferences) {
   if (
-    !(p.rate in rates) ||
+    !Number.isInteger(p.rate) ||
+    !Object.hasOwn(rates, p.rate) ||
+    ![p.accelerated, p.muted, p.hideLibrary, p.crop, p.showTarget].every((x) => typeof x === 'boolean') ||
     !bounded(p.pre, 0, 30) ||
     !bounded(p.tail, 0, 30) ||
     !bounded(p.threads, 1, 8) ||
@@ -190,6 +199,30 @@ export class Service {
     }
   }
 
+  private remember(id: string, view: View) {
+    const batch = this.db.projects.get(id)
+    if (!batch) return
+    const next = validateView(view)
+    const belongs = (key: string) => this.db.sources.get(key)?.batch === id
+    if (next.source && !belongs(next.source)) next.source = ''
+    if (next.area && !belongs(next.area.source)) next.area = undefined
+    if (next.active && !belongs(next.active)) {
+      next.active = next.selected = ''
+      next.at = next.offset = 0
+    }
+    this.db.saveProject({ ...batch, view: next })
+  }
+  flush(id: string, view: View, pending?: { id: string; note: string }) {
+    if (id !== this.db.current || !this.db.projects.has(id)) return false
+    this.db.transaction(() => {
+      this.remember(id, view)
+      if (pending && typeof pending.note === 'string' && typeof pending.id === 'string') {
+        const h = this.db.hit(pending.id)
+        if (h?.batch === id) this.db.saveHit({ ...h, note: pending.note.slice(0, 2000) })
+      }
+    })
+    return true
+  }
   private async relocate(s: Source) {
     if (s.status === 'running') throw Error('请先暂停该录像的分析。')
     const result = await dialog.showOpenDialog(this.window(), {
@@ -396,13 +429,7 @@ export class Service {
     },
     import: (opts) => this.add(opts),
     command: async ({ id, all, action }) => this.queue.command(id, all, action),
-    remember: async (id, view) => {
-      const batch = this.db.projects.get(id)
-      if (batch) {
-        batch.view = validateView(view)
-        this.db.saveProject(batch)
-      }
-    },
+    remember: async (id, view) => this.remember(id, view),
     preferences: async (p) => {
       validatePrefs(p)
       this.db.set('settings', p)
@@ -431,7 +458,10 @@ export class Service {
         for (const id of new Set(ids)) {
           const hit = this.db.hit(id)
           if (!hit) continue
-          if (update.labels && !hit.original) hit.original = hit.labels
+          if (mark.restoreLabels === true && hit.original) {
+            hit.labels = hit.original
+            delete hit.original
+          } else if (update.labels && !hit.original) hit.original = hit.labels
           Object.assign(hit, update)
           this.db.saveHit(hit)
           hits.push(hit)

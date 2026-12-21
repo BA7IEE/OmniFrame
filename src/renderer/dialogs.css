@@ -515,3 +515,37 @@ kbd {
     padding-block: 6px;
   }
 }
+.quick-targets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 14px;
+  flex-wrap: wrap;
+}
+.quick-targets button {
+  font-size: 12px;
+  height: 30px;
+  padding: 0 10px;
+}
+.filter-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.time-type {
+  margin: 14px 0 7px;
+}
+.modal-content .time-type h4 {
+  margin: 0;
+}
+.time-type button {
+  font-size: 12px;
+  height: 24px;
+  padding: 0 4px;
+}
+.wall-inputs input {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}

@@ -66,10 +66,59 @@ export function focusBox(hit: Hit | undefined, at: number): Box | undefined {
   const u = (at - a[0]) / dt
   return [1, 2, 3, 4].map((i) => a[i] + (b[i] - a[i]) * u) as Box
 }
+export function alternatives(hit: Hit) {
+  return hit.original ? [] : hit.possible || []
+}
+export function uncertain(hit: Hit) {
+  return !hit.original && (hit.weak || hit.labels.includes(9) || !!hit.possible?.length)
+}
+export function labelText(hit: Hit) {
+  return (
+    [...hit.labels.map((l) => names[l]), ...alternatives(hit).map((l) => '疑似' + names[l])].join(' · ') ||
+    '手动记录'
+  )
+}
 export function intersectsArea(row: Hit, rect: Box) {
+  if (row.manual) return false
   const inside = ([l, u, r, b]: number[]) =>
     (l + r) / 2 >= rect[0] && (l + r) / 2 <= rect[2] && (u + b) / 2 >= rect[1] && (u + b) / 2 <= rect[3]
-  return inside(row.box) || row.route.some(([, ...bounds]) => inside(bounds))
+  if (inside(row.box)) return true
+  for (let i = 0; i < row.route.length; i++) {
+    const [t, x, y, r, b] = row.route[i]
+    if (inside([x, y, r, b])) return true
+    if (i === 0 || t - row.route[i - 1][0] > 1.25) continue
+    // For a thin gate, successive samples can be on opposite sides. Clip
+    // the segment between centres to the rectangle along both axes.
+    const [, l, u, R, B] = row.route[i - 1]
+    let enter = 0,
+      leave = 1
+    for (const [a, z, low, high] of [
+      [(l + R) / 2, (x + r) / 2, rect[0], rect[2]],
+      [(u + B) / 2, (y + b) / 2, rect[1], rect[3]],
+    ]) {
+      if (z === a) {
+        if (a < low || a > high) leave = -1
+        continue
+      }
+      const p = (low - a) / (z - a),
+        q = (high - a) / (z - a)
+      enter = Math.max(enter, Math.min(p, q))
+      leave = Math.min(leave, Math.max(p, q))
+    }
+    if (enter <= leave) return true
+  }
+  return false
+}
+export function travelDirection(hit: Hit, source: Source): View['direction'] {
+  const a = hit.route[0],
+    b = hit.route.at(-1)
+  if (!a || !b || a === b || hit.manual) return
+  const dx = (b[1] + b[3] - a[1] - a[3]) / 2
+  const dy = (b[2] + b[4] - a[2] - a[4]) / 2
+  if (Math.hypot(dx, dy) < 0.02) return
+  if (Math.abs(dx) * (source.meta?.width || 16) >= Math.abs(dy) * (source.meta?.height || 9))
+    return dx < 0 ? 'left' : 'right'
+  return dy < 0 ? 'up' : 'down'
 }
 export function filterHits(hits: Hit[], sources: Source[], view: View) {
   const from = parseTime(view.begin) ?? 0,
@@ -80,10 +129,27 @@ export function filterHits(hits: Hit[], sources: Source[], view: View) {
     const entry = map.get(r.source)
     if (!entry || (view.source && r.source !== view.source) || r.dismissed !== (view.mode === 'dismissed'))
       return false
-    if (view.target.length && !view.target.some((k) => r.labels.includes(k))) return false
+    if (view.target.length && !view.target.some((k) => r.labels.includes(k) || alternatives(r).includes(k)))
+      return false
+    if (view.movement === 'person' && !(r.labels.length === 1 && r.labels[0] === 1)) return false
+    if (
+      view.movement === 'rider' &&
+      !(r.labels.includes(1) && r.labels.some((k) => k === 2 || k === 4 || k === 9))
+    )
+      return false
+    if (view.direction && view.direction !== travelDirection(r, entry.s)) return false
+    if (view.clockBegin != null || view.clockEnd != null) {
+      const base = entry.s.clock
+      if (
+        base == null ||
+        (view.clockBegin != null && base + r.end * 1000 < view.clockBegin) ||
+        (view.clockEnd != null && base + r.start * 1000 >= view.clockEnd + 1000)
+      )
+        return false
+    }
     if (
       (view.mode === 'star' && !r.star) ||
-      (view.mode === 'weak' && !(r.weak || r.labels.includes(9))) ||
+      (view.mode === 'weak' && !uncertain(r)) ||
       (view.mode === 'manual' && !r.manual)
     )
       return false
@@ -92,10 +158,7 @@ export function filterHits(hits: Hit[], sources: Source[], view: View) {
     if (view.area && (view.area.source !== r.source || !intersectsArea(r, view.area.rect))) return false
     if (
       query &&
-      ![entry.s.name, entry.s.alias, r.note, r.labels.map((l) => names[l]).join(' ')]
-        .join(' ')
-        .toLocaleLowerCase()
-        .includes(query)
+      ![entry.s.name, entry.s.alias, r.note, labelText(r)].join(' ').toLocaleLowerCase().includes(query)
     )
       return false
     return true
@@ -105,11 +168,11 @@ export function filterHits(hits: Hit[], sources: Source[], view: View) {
       B = map.get(b.source)!
     if (view.order === 'clock') {
       if (A.s.clock != null && B.s.clock != null)
-        return A.s.clock - B.s.clock + (a.start - b.start) * 1000 || A.i - B.i
+        return A.s.clock - B.s.clock + (a.shot - b.shot) * 1000 || A.i - B.i || a.start - b.start
       if (A.s.clock != null) return -1
       if (B.s.clock != null) return 1
     }
-    return (A.i - B.i || a.start - b.start || a.shot - b.shot) * (view.order === 'reverse' ? -1 : 1)
+    return (A.i - B.i || a.shot - b.shot || a.start - b.start) * (view.order === 'reverse' ? -1 : 1)
   })
 }
 export function percent(source: Source) {
@@ -143,3 +206,33 @@ export const shotURL = (hit: Hit, full = false) =>
   `omni://desk/shot/${hit.source}/${hit.key}${full ? '' : '.small'}.jpg?v=${hit.shot}`
 export const posterURL = (s: Source) => `omni://desk/poster/${s.id}?v=${s.revision}`
 export const videoURL = (s: Source) => `omni://desk/film/${s.id}?v=${s.revision}`
+export type WindowSegment = {
+  source: string
+  start: number
+  end: number
+  ids: string[]
+  rank: number
+}
+/** Coalesce overlapping review windows on the same recording, independent of
+ * capture order. Retain the operator's result order between distinct windows. */
+export function playWindows(hits: Hit[], sources: Source[], pre: number, tail: number) {
+  const limits = new Map(sources.map((s) => [s.id, s.meta?.duration || Infinity]))
+  const windows: WindowSegment[] = []
+  const sorted = hits
+    .map((h, rank) => ({ h, rank }))
+    .sort((a, b) => (a.h.source < b.h.source ? -1 : a.h.source > b.h.source ? 1 : a.h.start - b.h.start))
+  for (const { h, rank } of sorted) {
+    const limit = limits.get(h.source)
+    if (!limit) continue
+    const start = Math.max(0, h.start - pre)
+    const end = Math.min(limit, Math.max(h.end + tail, h.start + 0.2))
+    if (end <= start) continue
+    const prev = windows.at(-1)
+    if (prev && h.source === prev.source && start <= prev.end + 0.000001) {
+      prev.end = Math.max(prev.end, end)
+      prev.rank = Math.min(rank, prev.rank)
+      prev.ids.push(h.id)
+    } else windows.push({ start, end, source: h.source, rank, ids: [h.id] })
+  }
+  return windows.sort((a, b) => a.rank - b.rank)
+}

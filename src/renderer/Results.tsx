@@ -1,43 +1,30 @@
-import { useRef, useState, useEffect, useLayoutEffect, useMemo, memo } from 'react'
+import { useRef, useLayoutEffect } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import {
   Check,
   CheckCircle2,
   ChevronDown,
-  Crop,
-  Ellipsis,
   EyeOff,
-  Filter,
   Flag,
-  GalleryThumbnails,
   Grid2X2,
-  ImageOff,
   ListFilter,
-  Maximize,
   Play,
   ScanSearch,
   Search,
-  Square,
   SquareCheckBig,
   Star,
-  Tag,
   X,
   Download,
-  Eye,
   RotateCcw,
   Video,
   ZoomIn,
   HelpCircle,
-  ArchiveX,
-  PauseCircle,
   AlertTriangle,
-  FileVideo,
-  ArrowDownWideNarrow,
 } from 'lucide-react'
-import { Blank, Busy, IconButton, LabelIcon, Popover, Targets, cn, prefix, useWidth } from './common'
+import { Blank, IconButton, Popover, Targets, cn, prefix, useWidth } from './common'
 import { useDesk } from './studio'
-import { type Box, type Hit, type Preferences, type View, names } from '../shared/types'
-import { shotURL, time, wallClock, titleOf } from '../shared/logic'
+import { type Box, type Hit, type Preferences, type View, directions, movementTypes } from '../shared/types'
+import { shotURL, time, wallClock, titleOf, uncertain, labelText } from '../shared/logic'
 
 const descriptions: Record<View['mode'], string> = {
   all: '全部',
@@ -95,8 +82,8 @@ function Card({ item, number }: { item: Hit; number: number }) {
     s = d.sourceMap.get(item.source)!
   const selected = d.view.selected === item.id
   const checked = d.picks.has(item.id)
-  const issue = item.weak || item.labels.includes(9)
-  const label = item.labels.map((k) => names[k]).join(' · ') || '手动记录'
+  const issue = uncertain(item)
+  const label = labelText(item)
   const date = d.view.order === 'clock' && s.clock != null ? wallClock(s.clock, item.shot, false) : undefined
   return (
     <article
@@ -213,6 +200,10 @@ function Grid() {
     d.view.mode,
     d.view.order,
     d.view.begin,
+    d.view.clockBegin,
+    d.view.clockEnd,
+    d.view.direction,
+    d.view.movement,
     d.view.end,
     d.view.query,
     d.view.area,
@@ -273,7 +264,19 @@ function EmptyResults() {
   const busy = subset.find((s) => s.status === 'running') || subset.find((s) => s.status === 'queued')
   const stopped = subset.find((s) => s.status === 'paused' || s.status === 'cancelled')
   const fault = subset.find((s) => s.status === 'failed' || s.gaps.length)
-  const filters = !!(f.area || f.query || f.begin || f.end || f.mode !== 'all' || f.target.length || f.source)
+  const filters = !!(
+    f.area ||
+    f.query ||
+    f.begin ||
+    f.end ||
+    f.direction ||
+    f.movement ||
+    f.clockBegin != null ||
+    f.clockEnd != null ||
+    f.mode !== 'all' ||
+    f.target.length ||
+    f.source
+  )
   const reset = filters ? (
     <button className="soft" onClick={d.clearFilters}>
       清除筛选
@@ -346,8 +349,19 @@ function EmptyResults() {
 export function Results() {
   const d = useDesk(),
     f = d.view
-  const extra = !!(f.begin || f.end || f.area || f.query || f.order !== 'source')
+  const extra = !!(
+    f.begin ||
+    f.end ||
+    f.clockBegin != null ||
+    f.clockEnd != null ||
+    f.direction ||
+    f.movement ||
+    f.area ||
+    f.query ||
+    f.order !== 'source'
+  )
   const picked = d.filtered.filter((h) => d.picks.has(h.id)).map((h) => h.id)
+  const playTime = (d.reel?.segments || d.windows).reduce((sum, w) => sum + w.end - w.start, 0)
   const mark = (patch: Parameters<typeof d.mark>[1]) => {
     void d.mark(picked, patch, true)
     d.multiMode(false)
@@ -482,6 +496,27 @@ export function Results() {
       )}
       {extra && (
         <div className="active-filters">
+          {f.movement && (
+            <button onClick={() => d.change({ movement: undefined }, true)}>
+              {movementTypes[f.movement]}
+              <X />
+            </button>
+          )}
+          {f.direction && (
+            <button onClick={() => d.change({ direction: undefined }, true)}>
+              {directions[f.direction]}
+              <X />
+            </button>
+          )}
+          {(f.clockBegin != null || f.clockEnd != null) && (
+            <button onClick={() => d.change({ clockBegin: undefined, clockEnd: undefined }, true)}>
+              <span className="truncate">
+                {f.clockBegin != null ? wallClock(f.clockBegin, 0) : '最早'} 至{' '}
+                {f.clockEnd != null ? wallClock(f.clockEnd, 0) : '最晚'}
+              </span>
+              <X />
+            </button>
+          )}
           {f.area && (
             <button onClick={() => d.change({ area: undefined }, true)}>
               画面选区
@@ -506,6 +541,30 @@ export function Results() {
               <X />
             </button>
           )}
+        </div>
+      )}
+      {!!d.windows.length && !d.multi && (
+        <div className="reel-bar">
+          {d.reel ? (
+            <button className="plain accent" onClick={d.stopReel}>
+              <X />
+              退出连播
+            </button>
+          ) : (
+            <button
+              className="plain accent"
+              onClick={() => d.playReel()}
+              title="连播当前结果，合并同一录像的重叠时段。保留设置中的前后预留时间。"
+            >
+              <Play size={13} fill="currentColor" />
+              跳过空白连播
+            </button>
+          )}
+          <div className="grow" />
+          <span className="fine digits" title="按正常播放速度估算，包含片段前后预留时间">
+            {d.reel ? d.reel.index + 1 + ' / ' + d.reel.segments.length + ' 段' : d.windows.length + ' 段'}
+            　约 {time(Math.ceil(playTime), false, false)}
+          </span>
         </div>
       )}
       {d.filtered.length ? <Grid /> : <EmptyResults />}

@@ -37,6 +37,7 @@ const commands = Object.fromEntries(
 const api: Api = {
   ...commands,
   os: process.platform,
+  flush: (id, view, pending) => ipcRenderer.sendSync('flush-workspace', id, view, pending),
   on(fn) {
     const handler = (_: unknown, message: Tick) => fn(message)
     ipcRenderer.on('tick', handler)

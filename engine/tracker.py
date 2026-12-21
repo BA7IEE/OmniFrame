@@ -56,14 +56,27 @@ class Point:
 
     @property
     def family(self):
-        if self.scores.keys() & MOTORS:
+        if 3 in self.scores or 6 in self.scores or 8 in self.scores:
             return 3
-        return 2 if self.scores.keys() & WHEELS else 1
+        return 2 if 2 in self.scores or 4 in self.scores else 1
 
     @property
     def quality(self):
         edge = min(self.box[0], self.box[1], 1 - self.box[2], 1 - self.box[3]) < .009
         return (self.confidence + .07 * (len(self.scores)-1)) * (self.w * self.h) ** .19 * (.79 if edge else 1.)
+
+
+def redundant(p, a):
+    # Most boxes in crowded scenes are disjoint. Only compute areas once.
+    l,u,r,b = p.box
+    x,y,X,Y = a.box
+    if x >= r or X <= l or y >= b or Y <= u:
+        return False
+    overlap=(min(r,X)-max(x,l))*(min(b,Y)-max(y,u))
+    psize=(r-l)*(b-u)
+    asize=(X-x)*(Y-y)
+    return (overlap > .40 * (psize + asize - overlap) or
+            (overlap > .80 * min(psize,asize) and abs(p.x-a.x) < .35*max(a.w,p.w)))
 
 
 def candidates(t, detections):
@@ -73,9 +86,7 @@ def candidates(t, detections):
             continue
         p = Point(t, (l, u, r, b), {label: score}, motion[0] if motion else -1)
         items = groups[p.family]
-        if any(iou(p.box, a.box) > .40 or
-               (intersection(p.box, a.box) > .80 * min(area(a.box), area(p.box)) and
-                abs(p.x-a.x) < .35 * max(a.w, p.w)) for a in items):
+        if any(redundant(p,a) for a in items):
             continue
         items.append(p)
     # Match a rider to at most one overlapping two-wheeler. Keep pedestrians
@@ -131,17 +142,23 @@ class Track:
     first: Point | None = None
     peak_change: float = 0.
 
-    def cost(self, p):
+    def cost(self, p, crowded=False):
         a = self.recent[-1]
         dt = p.t - a.t
-        if dt > (1.8 if a.family == 1 else 1.1):
+        # In dense foot traffic an old observation can easily get attached to
+        # a different pedestrian. Prefer a new short passage to a false join.
+        nearby = crowded and p.family == 1
+        if dt > (.75 if nearby else 1.8 if a.family == 1 else 1.1):
             return None
         if (p.family == 3) != (a.family == 3):
             return None
-        ratio = max(p.w / a.w, a.w / p.w, p.h / a.h, a.h / p.h)
-        if ratio > 3.2:
-            return None
         dx, dy = p.x-a.x, p.y-a.y
+        if nearby and (abs(dx)>max(.03,(p.w+a.w)*.5)*1.2 or
+                       abs(dy)>max(.025,(p.h+a.h)*.5*.53*(1+max(0,dt-.2)))):
+            return None
+        ratio = max(p.w / a.w, a.w / p.w, p.h / a.h, a.h / p.h)
+        if ratio > (2.1 if nearby else 3.2):
+            return None
         # The latest velocity helps retain two independent paths at a crossing.
         scale = min(.54, dt)
         w = max(.038, (a.w + p.w) * .5)
@@ -151,7 +168,8 @@ class Track:
         dis = min(pred * .78 + d * .22, d + .16)
         if dis > (1.08 if p.family == a.family == 1 else 1.26) + min(.6, dt * 1.2):
             return None
-        return dis + .28*math.log(ratio) + .27*dt + (.19 if p.family != a.family else 0.) - .28*iou(p.box, a.box)
+        cost = dis + .28*math.log(ratio) + .27*dt + (.19 if p.family != a.family else 0.) - .28*iou(p.box, a.box)
+        return None if nearby and cost >= 1.12 else cost
 
     def collect(self, p):
         if self.previous and self.previous.t >= p.t:
@@ -215,8 +233,14 @@ class Track:
             return None
         if self.moves < 2 and self.extent < .39:
             return None
+        possible = []
         if is_motor:
             labels = [max(self.votes, key=self.votes.get)]
+            # A small car may only resolve as a truck for a few larger,
+            # clearer frames. Surface credible alternatives without treating
+            # them as confirmed classes or duplicating the passage.
+            possible = [k for k in sorted(MOTORS) if k not in labels and
+                        self.peak.get(k, 0) >= max(.52, highest * .63)]
         else:
             labels = []
             if self.peak.get(1, 0) >= .225:
@@ -261,7 +285,7 @@ class Track:
             return None
         return dict(key=f"{self.number}-{self.segment}", start=self.start, end=self.end, shot=self.best.t,
                     box=self.best.box, labels=labels, peak=round(highest, 3), route=self.route.copy(),
-                    weak=highest < .46 or self.count <= 2, final=final)
+                    possible=possible, weak=highest < .46 or self.count <= 2, final=final)
 
     def reset(self):
         self.active = False
@@ -281,12 +305,15 @@ class Tracker:
         self.next_id = 0
 
     def advance(self, t, detections):
-        points = candidates(t, detections)
+        return self.match(t, candidates(t, detections))
+
+    def match(self, t, points):
         events = self.expire(t)
         pairs = []
+        crowded = sum(p.family == 1 for p in points) >= 8
         for k, a in enumerate(self.tracks):
             for j, p in enumerate(points):
-                cost = a.cost(p)
+                cost = a.cost(p,crowded)
                 if cost is not None:
                     pairs.append((cost, k, j))
         matched, assigned = set(), set()

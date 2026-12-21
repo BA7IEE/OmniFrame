@@ -40,7 +40,7 @@ with zipfile.ZipFile(archive) as stream:
                    '/engine/python.exe' if windows else '/engine/omni-engine'):
         if not any(name.endswith(suffix) for name in entries):
             raise SystemExit('Missing component '+suffix)
-    if any(name.lower().endswith(('.mp4','.mov','.avi','.mkv','.sqlite','.ndjson','.env')) for name in entries):
+    if any(name.lower().endswith(('.mp4','.mov','.avi','.mkv','.webm','.m4v','.sqlite','.ndjson','.env')) for name in entries):
         raise SystemExit('Unexpected media or data in app image')
 with archive.open('rb') as file:
     sha=hashlib.file_digest(file,'sha256').hexdigest()

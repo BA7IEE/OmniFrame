@@ -6,7 +6,8 @@ import os
 import struct
 import time
 from pathlib import Path
-from media import MediaError, opened, origin, position, seek, write_shot, frame_rate
+from media import MediaError, opened, origin, position, seek, frame_rate
+from photographs import Photographs
 from detector import Detector
 from passages import Passages
 
@@ -45,6 +46,11 @@ def checkpoint(path, on_row):
 
 
 def run(job, send):
+    with Photographs(job["path"], job["folder"], send) as photos:
+        process(job, send, photos)
+
+
+def process(job, send, photos):
     source = job["path"]
     folder = Path(job["folder"])
     folder.mkdir(parents=True, exist_ok=True)
@@ -87,11 +93,10 @@ def run(job, send):
             key = item["key"]
             if key in known and (folder / (key+".jpg")).exists() and (folder / (key+".small.jpg")).exists():
                 continue
-            write_shot(source, folder, item)
             route = item["route"]
             if len(route)>70:
-                item["route"] = route[::(len(route)+68)//69] + [route[-1]]
-            send("event", event=item)
+                item["route"] = route[:-1:(len(route)+68)//69] + [route[-1]]
+            photos.submit(item)
 
     def feed(t, detections):
         deliver(tracker.advance(t, detections))
@@ -140,6 +145,9 @@ def run(job, send):
             log.write((json.dumps([index,t,detections], separators=(",",":"))+"\n").encode())
             log.flush()
             feed(t,detections)
+            if detections:
+                photos.remember(t, frame, tracker)
+            photos.drain()
             now = time.monotonic()
             if now-tick >= .38 or checked == 1:
                 send("progress", at=t, frames=index+1, device=model.mode, speed=round(max(0,t-max(0,resume))/(now-started),3))
@@ -147,6 +155,7 @@ def run(job, send):
         if index < 0:
             raise MediaError("没有解码到视频帧。")
         deliver(tracker.expire())
+        photos.drain(all_items=True)
         at = last + tail
         send("progress", at=last, frames=index+1, speed=0)
         if video.frames and index+1 < video.frames:

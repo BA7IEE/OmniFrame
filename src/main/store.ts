@@ -36,22 +36,27 @@ export class Library {
       CREATE INDEX IF NOT EXISTS files_project ON files(project);
       PRAGMA user_version=1;
     `)
+    this.loadRows(true)
+    this.prefs = { ...defaults, ...this.pref('settings') }
+    this.current = this.pref('current') || ''
+    if (!this.projects.has(this.current)) this.current = this.projects.keys().next().value || ''
+  }
+  private loadRows(startup = false) {
+    this.projects.clear()
+    this.sources.clear()
     for (const row of this.db.prepare('SELECT data FROM projects ORDER BY rowid DESC').all()) {
       const batch: Batch = JSON.parse(String(row.data))
       this.projects.set(batch.id, batch)
     }
     for (const row of this.db.prepare('SELECT data FROM files ORDER BY rowid').all()) {
       const s: Source = JSON.parse(String(row.data))
-      if (s.status === 'running' || s.status === 'queued') {
+      if (startup && (s.status === 'running' || s.status === 'queued')) {
         s.status = 'paused'
         s.phase = ''
         s.speed = 0
         this.saveSource(s)
       } else this.sources.set(s.id, s)
     }
-    this.prefs = { ...defaults, ...this.pref('settings') }
-    this.current = this.pref('current') || ''
-    if (!this.projects.has(this.current)) this.current = this.projects.keys().next().value || ''
   }
   private pref(name: string) {
     const row = this.db.prepare('SELECT data FROM prefs WHERE name=?').get(name)
@@ -105,13 +110,18 @@ export class Library {
       .map((r) => String(r.id).split(':')[1])
   }
   transaction<T>(work: () => T): T {
+    const current = this.current
     this.db.exec('BEGIN IMMEDIATE')
     try {
       const result = work()
       this.db.exec('COMMIT')
       return result
     } catch (e) {
-      this.db.exec('ROLLBACK')
+      // SQLite may already have rolled back on disk I/O errors. Rebuild the
+      // in-memory lists so a failed import never leaves a queued phantom file.
+      if (this.db.isTransaction) this.db.exec('ROLLBACK')
+      this.current = current
+      this.loadRows()
       throw e
     }
   }
