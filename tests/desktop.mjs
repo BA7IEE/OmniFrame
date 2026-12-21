@@ -295,6 +295,35 @@ try {
   await second.picker([relocated])
   assert.equal((await relink()).sha, fp)
   assert.equal(await isThere(), true)
+
+  // An empty review list can still contain captures in the dismissed view.
+  await second.page.locator('.target-line').getByRole('button', { name: '全部' }).click()
+  await second.btn('批量选择').click()
+  await second.btn('全选').click()
+  await second.btn('排除').click()
+  const allDismissed = second.page.getByRole('heading', { name: '抓拍均已排除' })
+  await allDismissed.waitFor()
+  await second.page.locator('.target-line button[title^="筛选与排序"]').click()
+  await second.page.getByLabel('排列顺序').selectOption('reverse')
+  await second.btn('应用筛选').click()
+  await second.btn('找车').click()
+  await second.btn('清除筛选').click()
+  await allDismissed.waitFor()
+  await second.btn('查看已排除').click()
+  await second.page.locator('.active-filters').getByRole('button', { name: '倒序' }).waitFor()
+  const dismissed = second.page.locator('.capture')
+  await dismissed.nth(1).waitFor()
+  assert.deepEqual(
+    await dismissed.evaluateAll((cards) => cards.map((c) => c.dataset.hit).sort()),
+    current.hits.map((h) => h.id).sort(),
+  )
+  assert.deepEqual(
+    (await second.state()).hits,
+    current.hits.map((h) => ({ ...h, dismissed: true })),
+  )
+  await second.page.locator('.tab-line').getByRole('button', { name: '全部' }).click()
+  console.log('OK all captures dismissed, clear filters and inspect without restoring')
+
   await second.app.evaluate(({ dialog }) => {
     dialog.showMessageBox = async () => ({ response: 1 })
   })
