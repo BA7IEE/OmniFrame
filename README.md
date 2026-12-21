@@ -2,11 +2,16 @@
 
 在 Windows 和 macOS 上整理本地录像。先看按时间排列的动态抓拍，点一张，回到原片核对前后经过。
 
-[使用手册](docs/使用手册.md) · [开发与构建](docs/开发与构建.md) · [公开实拍用例](tests/SOURCES.md) · [云端构建记录](https://github.com/BA7IEE/OmniFrame/actions/workflows/desktop.yml)
+[下载好友测试版](https://github.com/BA7IEE/OmniFrame/releases/tag/v0.2.0-beta.1) · [使用手册](docs/使用手册.md) · [开发与构建](docs/开发与构建.md) · [公开实拍用例](tests/SOURCES.md) · [云端构建记录](https://github.com/BA7IEE/OmniFrame/actions/workflows/desktop.yml)
 
 **0.2.0 离线授权版**　支持 Windows x64 和 Apple 芯片 Mac。打开官方包，复制机器码，联系激活页上的微信申请有到期日的注册码。一台电脑一份授权，离线核验。在设置里查看期限、续期。不要公开发送机器码、注册码或录像。
 
-在通过测试的主分支构建页面底部，选择对应平台的 OmniFrame 构建产物。下载后解开外层文件，再按随附 SHA-256 校验内层 ZIP。每次构建产物保留 7 天。标记为 `models-v1` 的发布只提供模型分卷。当前构建用于功能验收，尚未使用商业代码签名或 Apple 公证。
+| 电脑 | 推荐下载 | 备用下载 |
+| --- | --- | --- |
+| Windows x64 | [安装版](https://github.com/BA7IEE/OmniFrame/releases/download/v0.2.0-beta.1/OmniFrame-0.2.0-win-x64-setup.exe) | [免安装 ZIP](https://github.com/BA7IEE/OmniFrame/releases/download/v0.2.0-beta.1/OmniFrame-0.2.0-win-x64.zip) |
+| Apple 芯片 Mac，macOS 14 或更高 | [拖放安装 DMG](https://github.com/BA7IEE/OmniFrame/releases/download/v0.2.0-beta.1/OmniFrame-0.2.0-mac-arm64.dmg) | [应用 ZIP](https://github.com/BA7IEE/OmniFrame/releases/download/v0.2.0-beta.1/OmniFrame-0.2.0-mac-arm64.zip) |
+
+只需下一个文件，内含识别模型。[核对文件校验值](https://github.com/BA7IEE/OmniFrame/releases/download/v0.2.0-beta.1/SHA256SUMS.txt)。测试版还没有 Windows 商业签名或 Apple 开发者签名与公证。系统安全策略可能限制打开。遇到恶意软件、文件损坏或单位策略提示，请停下并反馈。初次试用请用不敏感、获准使用的短视频。
 
 ## 这次想找什么？
 

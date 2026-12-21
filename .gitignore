@@ -11,6 +11,7 @@
 !/.github/
 !/.github/workflows/
 !/.github/workflows/desktop.yml
+!/.github/workflows/test-build.yml
 !/src/
 !/src/**/
 !/src/**/*.ts
@@ -23,6 +24,7 @@
 !/scripts/
 !/scripts/*.py
 !/scripts/*.mjs
+!/scripts/installer.nsi
 !/tests/
 !/tests/*.test.mjs
 !/tests/test_*.py
@@ -38,6 +40,8 @@
 !/resources/
 !/resources/icon.svg
 !/resources/NOTICE.txt
+!/resources/THIRD-PARTY.txt
+!/resources/codec-sources.json
 !/resources/RF-DETR-LICENSE.txt
 !/resources/MODEL.md
 !/resources/verification.txt

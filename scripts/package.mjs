@@ -101,6 +101,8 @@ async function shared(res, pc) {
   await copyFile('resources/NOTICE.txt', join(res, 'NOTICE.txt'))
   const notes = join(res, 'notices')
   await folder(notes)
+  for (const file of ['codec-sources.json', 'THIRD-PARTY.txt'])
+    await copyFile(join('resources', file), join(notes, file))
   await copyFile('resources/RF-DETR-LICENSE.txt', join(notes, 'RF-DETR-Nano-Apache-2.0.txt'))
   await copyFile('resources/MODEL.md', join(notes, 'MODEL.md'))
   for (const file of ['LICENSE', 'LICENSES.chromium.html'])

@@ -1,0 +1,72 @@
+name: Prepare tester download
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        type: string
+        description: Successful Desktop push run ID on this commit
+        required: true
+
+permissions: {}
+
+jobs:
+  draft:
+    if: github.repository == 'BA7IEE/OmniFrame' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      TESTED_RUN: ${{ inputs.run }}
+      TAG: v0.2.0-beta.1
+      VERSION: 0.2.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require successful main-branch tests of the exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$TESTED_RUN" =~ ^[1-9][0-9]*$ ]]
+          gh api "repos/$GH_REPO/actions/runs/$TESTED_RUN" > "$RUNNER_TEMP/tested.json"
+          jq -e --arg repo "$GH_REPO" --arg sha "$GITHUB_SHA" '
+            .path == ".github/workflows/desktop.yml" and .event == "push" and
+            .head_repository.full_name == $repo and .head_branch == "main" and
+            .head_sha == $sha and .conclusion == "success"' "$RUNNER_TEMP/tested.json"
+          jq -e --arg v "$VERSION" '.version == $v' package.json
+          n=$(jq -r '.run_number' "$RUNNER_TEMP/tested.json")
+          for title in Windows-x64 macOS-Apple-Silicon; do
+            gh run download "$TESTED_RUN" --name "OmniFrame-$title-$n" --dir "build/$title"
+          done
+      - name: Collect verified upstream video sources
+        run: python3 scripts/codec_sources.py
+      - name: Verify the client archives and exact list of downloadable files
+        run: |
+          set -euo pipefail
+          cd build
+          for pair in Windows-x64/win-x64.zip Windows-x64/win-x64-setup.exe macOS-Apple-Silicon/mac-arm64.zip macOS-Apple-Silicon/mac-arm64.dmg; do
+            folder=${pair%/*}
+            file="OmniFrame-$VERSION-${pair#*/}"
+            path="$folder/$file"
+            [[ -f "$path" && ! -L "$path" && -f "$path.sha256" && ! -L "$path.sha256" ]]
+            expected=$(tr -d '\r' < "$path.sha256")
+            [[ "$expected" == "$(cd "$folder" && sha256sum "$file")" ]]
+            if [[ "$file" == *.zip ]]; then unzip -tq "$path"; fi
+            cp "$path" artifacts/
+          done
+          cd artifacts
+          sha256sum OmniFrame-$VERSION-{mac-arm64.dmg,mac-arm64.zip,win-x64-setup.exe,win-x64.zip,codec-sources.zip} | tee SHA256SUMS.txt
+      - name: Create an unpublished draft for owner review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd build/artifacts
+          gh release create "$TAG" --target "$GITHUB_SHA" --prerelease --draft \
+            --title "万帧 OmniFrame $VERSION · 好友测试版" \
+            --notes "Tested in https://github.com/$GH_REPO/actions/runs/$TESTED_RUN" \
+            OmniFrame-$VERSION-{mac-arm64.dmg,mac-arm64.zip,win-x64-setup.exe,win-x64.zip,codec-sources.zip} SHA256SUMS.txt
