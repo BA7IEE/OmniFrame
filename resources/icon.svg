@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+ <defs>
+  <linearGradient id="surface" x2=".45" y2="1">
+   <stop stop-color="#33485b"/><stop offset=".51" stop-color="#1d2c3e"/><stop offset="1" stop-color="#111b29"/>
+  </linearGradient>
+  <linearGradient id="bezel" x2=".22" y2="1"><stop stop-color="#5c7182"/><stop offset="1" stop-color="#293844"/></linearGradient>
+  <linearGradient id="mark" x1="0" x2=".65" y2="1"><stop stop-color="#b8fff1"/><stop offset=".65" stop-color="#72dfd1"/><stop offset="1" stop-color="#40aebe"/></linearGradient>
+  <linearGradient id="glyph" x2="1" y2=".72"><stop stop-color="#a8fff1"/><stop offset="1" stop-color="#54d2c7"/></linearGradient>
+  <filter id="shadow" x="-.2" y="-.2" width="1.4" height="1.4"><feGaussianBlur stdDeviation="17"/></filter>
+  <path id="shape" d="M512 95C701 95 799 88 866 157S929 324 929 512S936 798 867 866 701 929 512 929 225 936 157 867 95 700 95 512 88 226 157 157 324 95 512 95Z"/>
+ </defs>
+ <use href="#shape" transform="translate(0 15)" filter="url(#shadow)" fill="#080d1d" opacity=".45"/>
+ <use href="#shape" fill="url(#surface)" stroke="url(#bezel)" stroke-width="9"/>
+ <path d="M238 425V338Q238 238 338 238H425M599 238H686Q786 238 786 338V425M238 599V686Q238 786 338 786H425M599 786H686Q786 786 786 686V599" fill="none" stroke="url(#mark)" stroke-width="61" stroke-linecap="round"/>
+ <path d="M411 374C411 341 437 327 467 345L697 477Q753 512 697 547L467 679C437 697 411 683 411 650Z" fill="#061723" opacity=".46" transform="translate(0 12)" filter="url(#shadow)"/>
+ <path d="M406 374C406 340 433 327 463 345L691 477Q747 512 691 547L463 679C433 697 406 684 406 650Z" fill="url(#glyph)"/>
+</svg>

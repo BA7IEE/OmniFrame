@@ -1,0 +1,31 @@
+万帧 OmniFrame 本地试用版
+
+本程序包含第三方组件。各组件保留原版权、许可条件和免责声明，相关文本在 notices 文件夹及 Electron 随附的 LICENSE 与 LICENSES.chromium.html 中。
+
+RF-DETR Nano (COCO)
+Roboflow, Inc. and contributors, Apache License 2.0.
+https://github.com/roboflow/rf-detr
+原始检测权重由 Roboflow 提供。本项目将其转换为 ONNX 以便本机执行，没有重新训练。转换脚本和模型校验值随项目保留。
+https://repo.roboflow.com/rfdetr/nano_coco/checkpoint_best_regular.pth
+ONNX SHA-256 0e0e43166d9d7b7adab7b1be1127be910e0809f5e49a1ac7b43e58ace3e33649
+
+Electron 44.10.2 / Chromium / Node.js
+https://github.com/electron/electron/releases/tag/v44.10.2
+React, React DOM and Scheduler · https://github.com/facebook/react
+TanStack Virtual · https://github.com/TanStack/virtual
+Lucide icons · https://github.com/lucide-icons/lucide
+
+本机分析进程含 CPython、PyAV、Pillow、NumPy、ONNX Runtime 及其依赖。macOS 版本使用 PyInstaller 打包。
+https://www.python.org/
+https://github.com/PyAV-Org/PyAV
+https://github.com/PyAV-Org/pyav-ffmpeg
+https://github.com/python-pillow/Pillow
+https://github.com/numpy/numpy
+https://github.com/microsoft/onnxruntime
+https://github.com/pyinstaller/pyinstaller
+
+视频组件来自 PyAV 二进制发行版，包含 FFmpeg 和 x264 等编解码依赖。FFmpeg 及相关库的条款依实际构建而定。此试用包供本项目本机验证，未完成正式对外发行审查。对外分发前须核对各组件版本、许可条件、源代码提供方式、专利及平台签名要求。
+https://ffmpeg.org/legal.html
+https://code.videolan.org/videolan/x264
+
+Windows 版另含 Python 嵌入发行版、Microsoft Visual C++ Runtime。相关许可文件随包提供。
