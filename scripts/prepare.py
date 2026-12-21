@@ -67,7 +67,7 @@ def ensure(url, dest, expected):
             with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as f:
                 temp = Path(f.name)
                 print(f'Downloading {dest.name}', flush=True)
-                req = urllib.request.Request(url, headers={'User-Agent': 'OmniFrame-build'})
+                req = urllib.request.Request(url, headers={'User-Agent': 'OmniFrame-CI/0.1 (https://github.com/BA7IEE/OmniFrame)'})
                 with urllib.request.urlopen(req, timeout=90) as src:
                     shutil.copyfileobj(src, f, length=1024 * 1024)
             if digest(temp) != expected:

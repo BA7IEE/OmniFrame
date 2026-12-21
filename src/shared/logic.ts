@@ -50,6 +50,22 @@ export function targetName(target: Label[]) {
   if (isVehicles(target)) return '找车'
   return target.map((n) => names[n]).join('、')
 }
+/** A cue for following the selected object, never extrapolated into a gap. */
+export function focusBox(hit: Hit | undefined, at: number): Box | undefined {
+  if (!hit || hit.manual) return
+  if (Math.abs(at - hit.shot) < 0.002) return hit.box
+  if (at < hit.start || at > hit.end) return
+  const next = hit.route.findIndex((p) => p[0] >= at)
+  if (next < 0) return
+  const b = hit.route[next]
+  if (Math.abs(b[0] - at) < 0.002) return [b[1], b[2], b[3], b[4]]
+  if (!next) return
+  const a = hit.route[next - 1]
+  const dt = b[0] - a[0]
+  if (dt <= 0 || dt > 1.25) return
+  const u = (at - a[0]) / dt
+  return [1, 2, 3, 4].map((i) => a[i] + (b[i] - a[i]) * u) as Box
+}
 export function intersectsArea(row: Hit, rect: Box) {
   const inside = ([l, u, r, b]: number[]) =>
     (l + r) / 2 >= rect[0] && (l + r) / 2 <= rect[2] && (u + b) / 2 >= rect[1] && (u + b) / 2 <= rect[3]

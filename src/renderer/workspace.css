@@ -374,7 +374,7 @@
 .capture-frame {
   position: relative;
   width: 100%;
-  aspect-ratio: 16/9 !important;
+  aspect-ratio: 16/9;
   overflow: hidden;
   background: #0a0e13;
 }

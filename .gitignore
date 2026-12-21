@@ -28,6 +28,9 @@
 !/tests/test_*.py
 !/tests/harness.mjs
 !/tests/desktop.mjs
+!/tests/real.mjs
+!/tests/recordings.json
+!/tests/SOURCES.md
 !/tests/fixtures.py
 !/docs/
 !/docs/使用手册.md

@@ -16,6 +16,6 @@
 
 界面使用 Electron、React 和 TypeScript。本地分析进程用 PyAV 读取画面，用 RF-DETR Nano 和 ONNX Runtime 找出物体，再根据位置变化及图像变化筛选移动片段。SQLite 保存任务和复查记录。
 
-构建时需要联网获取依赖和[公开检测模型](resources/MODEL.md)。打包后模型随应用提供，分析无须联网。云端测试只使用生成的样片，切勿向公开仓库、议题或构建日志上传实际录像和抓拍。
+构建时需要联网获取依赖和[公开检测模型](resources/MODEL.md)。打包后模型随应用提供，分析无须联网。云端测试使用[公开实拍录像](tests/SOURCES.md)和自动生成的对照样片，切勿向公开仓库、议题或构建日志上传实际录像和抓拍。
 
 [组件说明](resources/NOTICE.txt) · [问题反馈与隐私](SECURITY.md)

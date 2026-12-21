@@ -65,7 +65,7 @@ import {
 import { api, Busy, cn, IconButton, LabelIcon, Popover, Modal } from './common'
 import { useDesk } from './studio'
 import { type Hit, type Source, type Box, type Preferences, names } from '../shared/types'
-import { time, wallClock, parseTime, videoURL, posterURL, titleOf } from '../shared/logic'
+import { time, wallClock, parseTime, videoURL, posterURL, titleOf, focusBox } from '../shared/logic'
 import { BoxOutline, Still } from './Results'
 
 const behavior: Record<Preferences['loop'], string> = {
@@ -434,7 +434,6 @@ export function Viewer() {
   const [pos, pan] = useState([0, 0])
   const [saving, savingSet] = useState(false)
   const [cut, cutSet] = useState<number>()
-  const [boxOn, showBox] = useState(true)
   const total = s.meta?.duration || duration || 0.01
   const latest = useRef({ s, hit, d, total })
   latest.current = { s, hit, d, total }
@@ -508,7 +507,6 @@ export function Viewer() {
     pause()
     seek(hit.shot, true)
     endAction.current = false
-    showBox(true)
   }
   async function pin(start = d.clock.current, end?: number) {
     if (saving) return
@@ -624,7 +622,7 @@ export function Viewer() {
       resetZoom()
     }
   }, [d.areas])
-  const isShot = !!hit && !hit.manual && Math.abs(now - hit.shot) < 0.002
+  const guide = d.prefs.showTarget && !d.areas ? focusBox(hit, now) : undefined
   const button = (title: string, icon: ReactNode, fn: () => void, disabled = false, cls = '') => (
     <IconButton title={title} onClick={fn} disabled={disabled} className={cls}>
       {icon}
@@ -640,6 +638,15 @@ export function Viewer() {
         </button>
         <div className="grow" />
         {button('录像详情与时间校准', <Info />, () => d.edit(s.id))}
+        {hit &&
+          !hit.manual &&
+          button(
+            d.prefs.showTarget ? '隐藏目标提示框（H）' : '显示目标提示框（H）',
+            <Focus />,
+            () => d.apply({ showTarget: !d.prefs.showTarget }),
+            false,
+            d.prefs.showTarget ? 'toggled' : '',
+          )}
         {button('圈选查找区域', <Scan />, () => d.setAreas(!d.areas), showIssue, d.areas ? 'toggled' : '')}
         {button('缩小画面', <ZoomOut />, () => changeZoom(-1), zoom <= 1 || d.areas)}
         {button('放大画面，可滚轮缩放、拖动画面', <ZoomIn />, () => changeZoom(1), zoom >= 6 || d.areas)}
@@ -689,7 +696,7 @@ export function Viewer() {
               if (e.currentTarget.paused) report(e.currentTarget.currentTime, true)
             }}
           />
-          {boxOn && isShot && !d.areas && <BoxOutline box={hit.box} />}
+          {guide && <BoxOutline box={guide} />}
         </Canvas>
         {showIssue && (
           <div className="video-issue">

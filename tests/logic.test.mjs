@@ -26,6 +26,7 @@ const {
   parseTime,
   wallClock,
   targetName,
+  focusBox,
   readable,
   percent,
   Library,
@@ -113,4 +114,21 @@ test('closing mid-analysis preserves the task as paused and retains annotations'
   assert.equal(db.workspace('', 'test').projects.length, 0)
   assert.equal(db.hit('f:1'), undefined)
   db.close()
+})
+test('target overlay follows nearby observations and hides in gaps', () => {
+  const hit = {
+    start: 1,
+    shot: 1.2,
+    end: 4,
+    box: [0, 0.1, 0.2, 0.3],
+    route: [
+      [1, 0, 0, 0.2, 0.3],
+      [2, 0.4, 0, 0.6, 0.3],
+      [4, 0.7, 0.1, 0.9, 0.4],
+    ],
+  }
+  assert.deepEqual(focusBox(hit, 1.2), hit.box)
+  assert.deepEqual(focusBox(hit, 1.5), [0.2, 0, 0.4, 0.3])
+  for (const t of [0, 2.1, 3, 4.1]) assert.equal(focusBox(hit, t), undefined)
+  assert.equal(focusBox({ ...hit, manual: true }, 1.5), undefined)
 })

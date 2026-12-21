@@ -6,7 +6,7 @@ from fractions import Fraction
 from pathlib import Path
 
 import av
-from media import MediaError, opened, origin, position, seek, still
+from media import MediaError, opened, origin, position, seek, still, frame_rate
 
 CLOCK = Fraction(1, 90000)
 
@@ -23,7 +23,7 @@ def convert(job, send):
         base = origin(video)
         source_audio = src.streams.audio[0] if src.streams.audio else None
         streams = [video] + ([source_audio] if source_audio else [])
-        rate = video.average_rate or video.guessed_rate or 25
+        rate = frame_rate(video)
         if rate > 120 or rate < 1:
             rate = 25
         video_out = dest.add_stream("libx264", rate=rate)

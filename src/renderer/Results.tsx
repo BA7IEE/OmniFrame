@@ -77,8 +77,12 @@ export function BoxOutline({ box }: { box: Box }) {
   )
 }
 export function Still({ item, zoom = false, large = false }: { item: Hit; zoom?: boolean; large?: boolean }) {
+  const meta = useDesk().sourceMap.get(item.source)?.meta
+  const ratio = meta?.height ? meta.width / meta.height : 16 / 9
+  const width = Math.min(1, (ratio * 9) / 16) * 100
+  const height = Math.min(1, 16 / 9 / ratio) * 100
   return (
-    <div className="photo">
+    <div className="photo" style={{ width: width + '%', height: height + '%', margin: 'auto' }}>
       <div className="photo-image" style={zoom && !item.manual ? cropStyle(item.box) : {}}>
         <img draggable={false} src={shotURL(item, large || zoom)} alt="" decoding="async" />
         {!item.manual && !zoom && <BoxOutline box={item.box} />}
@@ -120,10 +124,7 @@ function Card({ item, number }: { item: Hit; number: number }) {
           if (!d.multi) d.setTheater(true)
         }}
       >
-        <div
-          className="capture-frame"
-          style={{ aspectRatio: s.meta && s.meta.height > s.meta.width ? '9/16' : undefined }}
-        >
+        <div className="capture-frame">
           <Still item={item} zoom={d.prefs.crop} />
           <span className="time-chip">{date || time(item.shot, false, false)}</span>
           {item.review === 'seen' && (

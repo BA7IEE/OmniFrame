@@ -505,7 +505,8 @@ export function useStudio() {
       else if (k === '1') change({ target: [1] }, true)
       else if (k === '2') change({ target: [2, 4, 3, 6, 8, 9] }, true)
       else if (selected) {
-        if (k === 's') void mark([selected.id], { star: !selected.star })
+        if (k === 'h' && !selected.manual) apply({ showTarget: !prefs.showTarget })
+        else if (k === 's') void mark([selected.id], { star: !selected.star })
         else if (k === 'v') void mark([selected.id], { review: selected.review === 'seen' ? 'new' : 'seen' })
         else if (k === 'r')
           void mark([selected.id], { review: selected.review === 'check' ? 'new' : 'check' })

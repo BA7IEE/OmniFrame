@@ -37,6 +37,16 @@ def origin(video):
     return float((video.start_time or 0) * video.time_base)
 
 
+def frame_rate(video):
+    # A WebM time base of 1/1000 is occasionally exposed as a 1000 fps
+    # average. Keep actual presentation times and use a plausible fallback
+    # only for display, final frame duration, and encoder rate selection.
+    for value in (video.average_rate, video.guessed_rate, video.base_rate):
+        if value and 0 < value <= 240:
+            return value
+    return 25
+
+
 def position(frame, base):
     if frame.pts is None:
         raise MediaError("画面缺少时间戳，无法可靠定位。请重新导出原片。")
@@ -69,7 +79,7 @@ def jpeg(image, quality=90):
 def probe(source):
     with opened(source) as (container, video):
         duration = float(video.duration * video.time_base) if video.duration else (container.duration or 0) / av.time_base
-        fps = float(video.average_rate or video.guessed_rate or 25)
+        fps = float(frame_rate(video))
         first = next(container.decode(video), None)
         if first is None or first.is_corrupt:
             raise MediaError("读不到第一帧，请检查录像是否完整。")

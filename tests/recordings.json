@@ -1,0 +1,50 @@
+[
+  {
+    "set": "core",
+    "dir": "public-footage",
+    "name": "car-detection.mp4",
+    "url": "https://raw.githubusercontent.com/intel-iot-devkit/sample-videos/57978890822836f2b4743852f04f62fc511757e4/car-detection.mp4",
+    "frames": 377,
+    "sha256": "d31e0ebf194cc16e50eea784e7c3b0b1bb7976a4fb9b3fec26cb92a6704cca34"
+  },
+  {
+    "set": "core",
+    "dir": "public-footage",
+    "name": "one-by-one-person-detection.mp4",
+    "url": "https://raw.githubusercontent.com/intel-iot-devkit/sample-videos/57978890822836f2b4743852f04f62fc511757e4/one-by-one-person-detection.mp4",
+    "frames": 1394,
+    "sha256": "a5964aa259099a482a8b360ffc2c57b5a30f84d5919236a4dad01f8e929ac07c"
+  },
+  {
+    "set": "core",
+    "dir": "public-footage",
+    "name": "people-detection.mp4",
+    "url": "https://raw.githubusercontent.com/intel-iot-devkit/sample-videos/57978890822836f2b4743852f04f62fc511757e4/people-detection.mp4",
+    "frames": 596,
+    "sha256": "18ffe8672d741e3e29c9d891d22c59d453720b086c25b35c88b393d55f92f693"
+  },
+  {
+    "set": "core",
+    "dir": "public-footage",
+    "name": "person-bicycle-car-detection.mp4",
+    "url": "https://raw.githubusercontent.com/intel-iot-devkit/sample-videos/57978890822836f2b4743852f04f62fc511757e4/person-bicycle-car-detection.mp4",
+    "frames": 647,
+    "sha256": "452b11b7e0efbd019f1d9570d0c790e90416ad4ad29eec6003872d08443140ef"
+  },
+  {
+    "set": "street",
+    "dir": "street",
+    "name": "shibuya.webm",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/5/53/Shibuya_Crossing,_Tokyo,_Japan_(video).webm",
+    "frames": 1464,
+    "sha256": "b002bee56f416eddcc4dc3fb78079fe1ef4b13d47bf925930ee20a22a7487cde"
+  },
+  {
+    "set": "street",
+    "dir": "street",
+    "name": "traffic.webm",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/7/70/Street_traffic.webm",
+    "frames": 1050,
+    "sha256": "e5facb24baf755f0c1193999d823e99f6032661ad2bdef5cc28cc1cbbfde03e2"
+  }
+]

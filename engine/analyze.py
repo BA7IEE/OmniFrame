@@ -6,7 +6,7 @@ import os
 import struct
 import time
 from pathlib import Path
-from media import MediaError, opened, origin, position, seek, write_shot
+from media import MediaError, opened, origin, position, seek, write_shot, frame_rate
 from detector import Detector
 from passages import Passages
 
@@ -104,7 +104,7 @@ def run(job, send):
     send("phase", name="正在分析")
     with opened(source) as (container, video), journal.open("ab") as log, pts.open("r+b" if pts.exists() else "wb") as timeline:
         base = origin(video)
-        fps = float(video.average_rate or video.guessed_rate or 25)
+        fps = float(frame_rate(video))
         nominal = float(video.duration * video.time_base) if video.duration else 0
         last, bucket, checked = resume, int(resume*rate+1e-6) if index>=0 else -1, 0
         tail = 1/max(1.,fps)

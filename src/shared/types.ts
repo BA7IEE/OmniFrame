@@ -128,6 +128,7 @@ export type Preferences = {
   hideLibrary: boolean
   density: 'small' | 'medium' | 'large'
   crop: boolean
+  showTarget: boolean
   speed: number
   loop: 'stop' | 'next' | 'loop' | 'full'
   theme: 'dark' | 'light' | 'system'
@@ -144,6 +145,7 @@ export const defaults: Preferences = {
   hideLibrary: false,
   density: 'medium',
   crop: false,
+  showTarget: true,
   speed: 1,
   loop: 'stop',
   theme: 'dark',

@@ -90,6 +90,11 @@ try {
     return v.readyState >= 2 && v.paused && !v.seeking && Math.abs(v.currentTime - t) < 0.003
   }, hit.shot)
   await shot('review')
+  await page.locator('.player-picture .box-outline').waitFor()
+  await page.keyboard.press('h')
+  await page.locator('.player-picture .box-outline').waitFor({ state: 'detached' })
+  await page.keyboard.press('h')
+  await page.locator('.player-picture .box-outline').waitFor()
   assert.deepEqual(await check(), [])
   await page.keyboard.press('g')
   const jump = page.getByRole('dialog', { name: '跳转到片内位置' })
