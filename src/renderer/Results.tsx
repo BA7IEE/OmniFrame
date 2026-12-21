@@ -278,7 +278,7 @@ function EmptyResults() {
     f.source
   )
   const reset = filters ? (
-    <button className="soft" onClick={d.clearFilters}>
+    <button className="soft" onClick={() => d.clearFilters(f.order)}>
       清除筛选
     </button>
   ) : null
@@ -333,13 +333,10 @@ function EmptyResults() {
       icon={<Video size={34} />}
       heading="在已分析范围内未检出移动人车"
       actions={
-        <>
-          <button className="soft" onClick={() => d.controller.current?.toggle()}>
-            <Play />
-            回看原片
-          </button>
-          {reset}
-        </>
+        <button className="soft" onClick={() => d.controller.current?.toggle()}>
+          <Play />
+          回看原片
+        </button>
       }
     >
       静止、被遮挡或短暂出现的目标可能未被检出，请结合原片确认。

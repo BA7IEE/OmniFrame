@@ -236,7 +236,7 @@ export function useStudio() {
     if (filter) change({ source: s.id, area: view.area?.source === s.id ? view.area : undefined }, true)
     go(s.id, 0, false)
   }
-  function clearFilters() {
+  function clearFilters(order = initialView.order) {
     change(
       {
         source: '',
@@ -250,7 +250,7 @@ export function useStudio() {
         begin: '',
         end: '',
         target: [],
-        order: 'source',
+        order,
       },
       true,
     )
