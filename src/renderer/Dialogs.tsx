@@ -17,6 +17,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { useDesk, makeName, errorText } from './studio'
+import { LicenseInfo } from './Activation'
 import {
   api,
   Busy,
@@ -936,6 +937,7 @@ function Settings() {
         </>
       }
     >
+      <LicenseInfo />
       <div className="setting-row">
         <span>外观</span>
         <div className="switcher">

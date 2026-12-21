@@ -504,15 +504,26 @@ export function useStudio() {
     })
     const timer = setInterval(save, 4500)
     window.addEventListener('beforeunload', flush)
+    const onLock = api.licenseChanged((value) => {
+      if (!value.active) flush()
+    })
     return () => {
       off()
+      onLock()
       clearInterval(timer)
       window.removeEventListener('beforeunload', flush)
     }
   }, [])
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (e.defaultPrevented || e.isComposing || dialog || scan || busy || document.querySelector('.popover'))
+      if (
+        e.defaultPrevented ||
+        e.isComposing ||
+        dialog ||
+        scan ||
+        busy ||
+        document.querySelector('.popover,dialog[open]')
+      )
         return
       if ((e.target as HTMLElement).closest('input,textarea,select,[contenteditable=true]')) return
       const cmd = e.metaKey || e.ctrlKey,

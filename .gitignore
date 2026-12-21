@@ -40,6 +40,11 @@
 !/resources/NOTICE.txt
 !/resources/RF-DETR-LICENSE.txt
 !/resources/MODEL.md
+!/resources/verification.txt
+!/tests/grants.mjs
+!/tests/locked.mjs
+!/tests/launch.mjs
+!/tests/activation.mjs
 
 # Never commit media, experiments, case folders, caches, credentials or builds.
 测试视频/
@@ -69,5 +74,15 @@ __pycache__/
 *.pem
 *.p12
 *.key
+*.oflicense
+*.ofvault
+*.der
+authority.dat
+持有人专用/
 test-results/
 playwright-report/
+
+# The sole approved contact image and customer-facing ID.
+!/resources/contact/
+!/resources/contact/wechat.jpg
+!/resources/contact/wechat.txt

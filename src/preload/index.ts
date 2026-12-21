@@ -37,6 +37,16 @@ const commands = Object.fromEntries(
 const api: Api = {
   ...commands,
   os: process.platform,
+  license: () => ipcRenderer.invoke('activation', 'status'),
+  activate: (code) => ipcRenderer.invoke('activation', 'install', code),
+  copyMachine: () => ipcRenderer.invoke('activation', 'copy'),
+  copyWechat: () => ipcRenderer.invoke('activation', 'wechat'),
+  licenseFile: () => ipcRenderer.invoke('activation', 'file'),
+  licenseChanged(fn) {
+    const handler = (_: unknown, value: Parameters<typeof fn>[0]) => fn(value)
+    ipcRenderer.on('activation:update', handler)
+    return () => ipcRenderer.removeListener('activation:update', handler)
+  },
   flush: (id, view, pending) => ipcRenderer.sendSync('flush-workspace', id, view, pending),
   on(fn) {
     const handler = (_: unknown, message: Tick) => fn(message)

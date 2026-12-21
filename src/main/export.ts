@@ -33,6 +33,7 @@ export class Delivery {
     private db: Library,
     private send: (tick: Tick) => void,
     private window: () => BrowserWindow,
+    private permitted: () => boolean,
   ) {}
   async start(request: ExportRequest) {
     if (this.controller) throw Error('已有导出正在进行')
@@ -52,7 +53,7 @@ export class Delivery {
       buttonLabel: '保存到这里',
       properties: ['openDirectory', 'createDirectory'],
     })
-    if (options.canceled || !options.filePaths[0]) return null
+    if (options.canceled || !options.filePaths[0] || !this.permitted()) return null
     if (this.controller) throw Error('已有导出正在进行')
     const controller = new AbortController()
     this.controller = controller

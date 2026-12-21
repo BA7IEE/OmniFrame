@@ -141,6 +141,7 @@ class Track:
     extent: float = 0.
     first: Point | None = None
     peak_change: float = 0.
+    crowded_samples: int = 0
 
     def cost(self, p, crowded=False):
         a = self.recent[-1]
@@ -191,7 +192,7 @@ class Track:
             if len(self.route) > 400:
                 self.route = self.route[::2]
 
-    def push(self, p):
+    def push(self, p, crowded=False):
         if self.recent:
             a = self.recent[-1]
             dt = max(.04, p.t-a.t)
@@ -200,6 +201,8 @@ class Track:
         while self.recent and p.t - self.recent[0].t > 1.85:
             self.recent.popleft()
         self.recent.append(p)
+        if crowded and p.family == 1:
+            self.crowded_samples += 1
         if len(self.recent) < 2:
             return
         # Compare with a stable earlier position. Moving boxes need visible
@@ -271,8 +274,19 @@ class Track:
         path = sum(math.dist(a,b) for a,b in zip(centers, centers[1:]))
         if min(span/.026, norm/.44) < 1 and (span < .017 or norm < .35 or highest < .68):
             return None
+        uncertain = False
         if (span < .16 or highest < .78) and (net < span*.38 or net < path*.34) and (highest < .78 or n < 20):
-            return None
+            # In a crowd, legs repeatedly appear and disappear behind neighbours.
+            # Raw centres zigzag vertically even during a steady crossing. Require
+            # a large displacement and consistent progress across median windows
+            # before retaining such a path, and keep it explicitly uncertain.
+            if (labels != [1] or self.crowded_samples < 10 or n < 10 or highest < .40
+                    or span < .10 or norm < 1.3 or net < .70 * span):
+                return None
+            smooth = sum(math.dist(a,b) for a,b in zip(pieces, pieces[1:]))
+            if net < .52 * smooth:
+                return None
+            uncertain = True
         if span < .10 and highest < .39 and n < 6:
             return None
         if is_motor and highest < .47 and span < .105:
@@ -285,7 +299,7 @@ class Track:
             return None
         return dict(key=f"{self.number}-{self.segment}", start=self.start, end=self.end, shot=self.best.t,
                     box=self.best.box, labels=labels, peak=round(highest, 3), route=self.route.copy(),
-                    possible=possible, weak=highest < .46 or self.count <= 2, final=final)
+                    possible=possible, weak=uncertain or highest < .46 or self.count <= 2, final=final)
 
     def reset(self):
         self.active = False
@@ -295,6 +309,7 @@ class Track:
         self.votes.clear()
         self.peak.clear()
         self.extent = self.peak_change = 0.
+        self.crowded_samples = 0
         self.route.clear()
         self.sent = -1.
 
@@ -322,13 +337,13 @@ class Tracker:
                 continue
             matched.add(k)
             assigned.add(j)
-            self.tracks[k].push(points[j])
+            self.tracks[k].push(points[j],crowded)
         for j, p in enumerate(points):
             if j in assigned:
                 continue
             self.next_id += 1
             a = Track(self.next_id)
-            a.push(p)
+            a.push(p,crowded)
             self.tracks.append(a)
         for a in self.tracks:
             if a.active and t - a.start >= 3 and (a.sent < 0 or t - a.sent > 3):

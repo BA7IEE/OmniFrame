@@ -73,6 +73,21 @@ class Motion(unittest.TestCase):
         self.assertEqual(len(hits),2)
         self.assertTrue(all(h['end']<3 or h['start']>=4 for h in hits))
 
+    def test_crowd_partial_occlusion_still_allows_sustained_motion(self):
+        background = [[1,.8,.05+i*.12,.1,.1+i*.12,.26,0] for i in range(7)]
+        def walk(step):
+            frames=[]
+            for i in range(30):
+                x = .1 + step*i
+                # A partially hidden pedestrian's visible height changes.
+                frames.append([[1,.55,x,.4,x+.09,.62+.10*(i%2),.3]]+background)
+            return passage(frames)
+        hits=walk(.015)
+        self.assertEqual(len(hits),1)
+        self.assertEqual(hits[0]['labels'],[1])
+        self.assertTrue(hits[0]['weak'])
+        self.assertEqual(walk(0),[])
+
 
 class Files(unittest.TestCase):
     def test_user_rotation_changes_frame_and_export_only(self):

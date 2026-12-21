@@ -22,7 +22,11 @@ const csp =
   "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none'"
 const status = (n: number) => new Response(null, { status: n })
 const base = 'omni://desk/'
-export function serve(s: Session, db: Library, thumbnail: (id: string) => string | undefined) {
+export function serve(
+  s: Session,
+  allowed: () => Library | undefined,
+  thumbnail: (id: string) => string | undefined,
+) {
   s.setPermissionRequestHandler((_a, _b, reply) => reply(false))
   s.setPermissionCheckHandler(() => false)
   s.webRequest.onBeforeRequest(
@@ -35,7 +39,7 @@ export function serve(s: Session, db: Library, thumbnail: (id: string) => string
     const url = new URL(req.url)
     const file = url.pathname.slice(1) || 'index.html'
     try {
-      if (file === 'index.html' || /^assets\/[\w.-]+\.(?:js|css|svg|png|woff2)$/.test(file)) {
+      if (file === 'index.html' || /^assets\/[\w.-]+\.(?:js|css|svg|png|jpg|woff2)$/.test(file)) {
         const data = await readFile(join(app.getAppPath(), 'dist/ui', file))
         return new Response(new Uint8Array(data), {
           headers: {
@@ -45,6 +49,8 @@ export function serve(s: Session, db: Library, thumbnail: (id: string) => string
           },
         })
       }
+      const db = allowed()
+      if (!db) return status(403)
       const draft = /^draft\/([a-f0-9-]{36})$/.exec(file)
       if (draft) {
         const jpeg = thumbnail(draft[1])

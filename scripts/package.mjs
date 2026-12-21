@@ -2,14 +2,14 @@
  * Reproducible staging from local, pinned runtime archives. The payload is
  * explicitly allowlisted; development folders and original videos never enter it.
  */
-import { join, resolve, basename, dirname } from 'node:path'
-import { readFile, writeFile, mkdir, cp, copyFile, rename, readdir, stat, unlink } from 'node:fs/promises'
+import { join, resolve, basename } from 'node:path'
+import { readFile, writeFile, mkdir, cp, copyFile, readdir, unlink } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, createPrivateKey, createPublicKey } from 'node:crypto'
+import { harden } from './harden.mjs'
 import { createReadStream, existsSync } from 'node:fs'
 import { createPackage, getRawHeader, listPackage } from '@electron/asar'
 import { NtExecutable, NtExecutableResource, Resource, Data } from 'resedit'
-import { tmpdir } from 'node:os'
 
 const meta = JSON.parse(await readFile('package.json', 'utf8'))
 const { version, main, name, productName, description } = meta
@@ -17,7 +17,20 @@ const platform = process.argv[2] || 'both'
 if (!['mac', 'win', 'both'].includes(platform)) throw Error('Expected mac, win or both')
 const win = platform !== 'mac',
   mac = platform !== 'win'
-const output = resolve(process.env.OMNI_OUT || 'release')
+const integration = process.argv.includes('--integration')
+const output = resolve(integration ? 'build/exercise' : process.env.OMNI_OUT || 'release')
+const client = await readFile('dist/main/index.cjs', 'utf8')
+const official = (await readFile('resources/verification.txt', 'utf8')).trim()
+if (integration) {
+  const temp = createPrivateKey({
+    key: await readFile('build/test-authority/temporary.der'),
+    type: 'pkcs8',
+    format: 'der',
+  })
+  const verifier = createPublicKey(temp).export({ type: 'spki', format: 'der' }).toString('base64')
+  if (!client.includes(verifier) || client.includes(official))
+    throw Error('Run npm run build:integration first')
+} else if (!client.includes(official)) throw Error('Test build rejected. Run npm run build before packaging.')
 const sdk = resolve(process.env.OMNI_SDK || 'build/sdk')
 const stage = join(output, '.staging')
 const folder = (p) => mkdir(p, { recursive: true })
@@ -54,8 +67,21 @@ const archive = join(stage, 'app.asar')
 await createPackage(code, archive)
 const hash = createHash('sha256').update(getRawHeader(archive).headerString).digest('hex')
 const members = listPackage(archive).map((s) => s.replaceAll('\\', '/'))
-if (!members.includes('/dist/ui/index.html') || members.some((s) => /\.(?:mp4|sqlite|onnx|py)$/i.test(s)))
+const allowed =
+  /^\/(?:package\.json|dist(?:\/(?:main|preload)(?:\/index\.cjs)?|\/ui(?:\/index\.html|\/assets(?:\/(?:index-[\w-]+\.(?:js|css)|wechat-[\w-]+\.jpg))?)?)?)$/
+if (
+  !members.includes('/dist/ui/index.html') ||
+  !members.includes('/dist/main/index.cjs') ||
+  !members.some((s) => s.endsWith('.jpg')) ||
+  members.some((s) => !allowed.test(s))
+)
   throw Error('Unexpected asar contents')
+const pictures = members.filter((s) => s.endsWith('.jpg'))
+if (
+  pictures.length !== 1 ||
+  (await verify(join(code, pictures[0]))) !== (await verify('resources/contact/wechat.jpg'))
+)
+  throw Error('Expected the approved activation QR and no other photographs')
 const py = resolve(process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python')
 const pyroot = execFileSync(
   py,
@@ -115,6 +141,7 @@ if (mac) {
   await copyFile('build/omniframe.icns', join(res, 'omniframe.icns'))
   cmd('ditto', [resolve('build/mac-backend/omni-engine'), join(res, 'engine')])
   cmd(py, ['scripts/mac-metadata.py', product, version, hash])
+  await harden(product, integration)
   cmd('codesign', ['--force', '--deep', '--sign', '-', '--timestamp=none', product])
   cmd('codesign', ['--verify', '--deep', '--strict', product])
   console.log('Verified ' + product)
@@ -173,14 +200,23 @@ if (win) {
     },
   )
   ver.outputToResourceEntries(table.entries)
+  const integrity = Buffer.from(JSON.stringify([{ file: 'resources\\app.asar', alg: 'sha256', value: hash }]))
+  table.entries.push({
+    type: 'INTEGRITY',
+    id: 'ELECTRONASAR',
+    lang: ver.getAllLanguagesForStringValues()[0].lang,
+    codepage: ver.getAllLanguagesForStringValues()[0].codepage,
+    bin: Uint8Array.from(integrity).buffer,
+  })
   table.outputResource(bin)
   await writeFile(join(windows, 'OmniFrame.exe'), Buffer.from(bin.generate()))
+  await harden(join(windows, 'OmniFrame.exe'), integration)
   await unlink(src)
   await writeFile(
     join(windows, '使用说明.txt'),
     '\ufeff万帧 OmniFrame ' +
       version +
-      '\r\n\r\n请将整个文件夹解压到本机可写位置，双击 OmniFrame.exe。请保留 resources 及其他文件。\r\n模型和分析组件已包含在本机试用包中。建议先在设置里检查本机引擎。\r\n移动筛选存在遗漏和误报，请核对原片。请勿将本机录像或导出内容上传到公共服务。\r\n',
+      '\r\n\r\n请将整个文件夹解压到本机可写位置，双击 OmniFrame.exe。请保留 resources 及其他文件。\r\n将激活页的机器码发给授权方，收到注册码后粘贴激活，或导入授权文件。续期请打开设置里的“授权与续期”。\r\n包内含本机模型和分析组件。激活后建议先在设置里检查本机引擎。\r\n移动筛选存在遗漏和误报，请核对原片。请勿将本机录像或导出内容上传到公共服务。\r\n',
   )
   console.log('Staged ' + windows)
 }

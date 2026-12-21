@@ -161,6 +161,16 @@ export class Queue {
     }
     void this.pump()
   }
+  pauseAll() {
+    this.#active?.abort.abort()
+    for (const s of this.db.sources.values()) {
+      if (s.status !== 'running' && s.status !== 'queued') continue
+      s.status = 'paused'
+      s.speed = 0
+      s.phase = ''
+      this.update(s)
+    }
+  }
   close() {
     this.#closing = true
     this.#active?.abort.abort()

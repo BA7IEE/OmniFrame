@@ -22,6 +22,7 @@ import { useDesk } from './studio'
 import { api, cn, IconButton, Logo, mac, Modal, Popover, prefix, Targets } from './common'
 import { time } from '../shared/logic'
 import type { Overview } from '../shared/types'
+import { LicenseInfo } from './Activation'
 
 export function Header() {
   const d = useDesk()
@@ -123,6 +124,7 @@ export function Header() {
           本机处理
         </span>
       )}
+      <LicenseInfo compact />
       <IconButton title="使用说明与快捷键" onClick={() => d.sheet('help')}>
         <HelpCircle />
       </IconButton>

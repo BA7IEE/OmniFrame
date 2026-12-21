@@ -3,6 +3,7 @@ import { mkdir, writeFile, mkdtemp, realpath } from 'node:fs/promises'
 import { resolve, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { strict as assert } from 'node:assert'
+import { activateForTest } from './grants.mjs'
 
 export const output = process.env.OMNI_TEST_OUTPUT || (await mkdtemp(join(tmpdir(), 'omniframe-e2e-')))
 await mkdir(output, { recursive: true, mode: 0o700 })
@@ -14,7 +15,7 @@ await writeFile(
 export const dir = join(output, 'profile')
 export const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-export async function start({ size = [1440, 900] } = {}) {
+export async function start({ size = [1440, 900], activate = true } = {}) {
   const packaged = process.env.OMNI_TEST_EXECUTABLE && resolve(process.env.OMNI_TEST_EXECUTABLE)
   const args = ['--user-data-dir=' + dir, '--mute-audio', '--no-first-run']
   if (!packaged) args.push(resolve('.'))
@@ -56,9 +57,12 @@ export async function start({ size = [1440, 900] } = {}) {
     await page.waitForLoadState('domcontentloaded')
     // The byte-range stream of an open video can stay active on a paused frame.
     await page.waitForLoadState('networkidle', { timeout: 1600 }).catch(() => {})
-    await page.locator('.topbar').waitFor({ timeout: 8000 })
     const path = await app.evaluate(({ app }) => app.getPath('userData'))
     assert.equal(await realpath(path), await realpath(dir), 'test requires isolated user data')
+    if (activate) {
+      await activateForTest(page)
+      await page.locator('.topbar').waitFor({ timeout: 8000 })
+    }
     console.log('window', page.url(), await page.evaluate(() => [innerWidth, innerHeight, document.title]))
     const shot = async (name) => {
       await delay(200)

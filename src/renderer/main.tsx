@@ -9,6 +9,7 @@ import { Dialogs } from './Dialogs'
 import { Library } from './Library'
 import { Results } from './Results'
 import { Viewer } from './Player'
+import { Access } from './Activation'
 import './base.css'
 import './workspace.css'
 import './dialogs.css'
@@ -208,6 +209,8 @@ class Recover extends Component<{ children: ReactNode }, { failed: string }> {
 }
 createRoot(document.getElementById('root')!).render(
   <Recover>
-    <App />
+    <Access>
+      <App />
+    </Access>
   </Recover>,
 )

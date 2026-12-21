@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ github.ref }}-${{ github.sha }}
+  group: desktop-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -22,13 +22,13 @@ jobs:
           - os: windows-2025
             platform: win
             title: Windows-x64
-            executable: release/OmniFrame-Windows-x64/OmniFrame.exe
+            executable: OmniFrame-Windows-x64/OmniFrame.exe
           - os: macos-15
             platform: mac
             title: macOS-Apple-Silicon
-            executable: release/万帧 OmniFrame.app/Contents/MacOS/OmniFrame
+            executable: 万帧 OmniFrame.app/Contents/MacOS/OmniFrame
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 55
     env:
       PYTHONUTF8: '1'
       ORT_DISABLE_TELEMETRY: '1'
@@ -54,7 +54,7 @@ jobs:
           npm ci --no-audit --no-fund && node -e "require('electron')" && python -m pip install --only-binary=:all: -r engine/requirements.txt
       - name: Check UI and task persistence
         run: |
-          npm run build && npm test
+          npm run build:integration && npm test
       - name: Check movement filtering and media handling
         run: python tests/test_engine.py -v
       - name: Verify public model
@@ -64,17 +64,25 @@ jobs:
       - name: Install macOS bundler
         if: matrix.platform == 'mac'
         run: python -m pip install pyinstaller==6.22.3
-      - name: Package on native runner
+      - name: Package test copy on native runner
         run: |
-          python scripts/prepare.py ${{ matrix.platform }} && node scripts/icon.mjs && npm run package -- ${{ matrix.platform }}
+          python scripts/prepare.py ${{ matrix.platform }} && node scripts/icon.mjs && npm run package -- ${{ matrix.platform }} --integration
+      - name: Activate offline, expire during a job, renew and finish
+        env:
+          OMNI_TEST_EXECUTABLE: ${{ github.workspace }}/build/exercise/${{ matrix.executable }}
+        run: node tests/activation.mjs
       - name: Exercise packaged executable with generated footage
         env:
-          OMNI_TEST_EXECUTABLE: ${{ github.workspace }}/${{ matrix.executable }}
+          OMNI_TEST_EXECUTABLE: ${{ github.workspace }}/build/exercise/${{ matrix.executable }}
         run: npm run test:desktop
+      - name: Build official package and verify it rejects test credentials
+        env:
+          OMNI_TEST_EXECUTABLE: ${{ github.workspace }}/release/${{ matrix.executable }}
+        run: npm run build && npm run package -- ${{ matrix.platform }} && node tests/locked.mjs
       - name: Check real street footage and dense crowds
         id: street
         env:
-          OMNI_TEST_EXECUTABLE: ${{ github.workspace }}/${{ matrix.executable }}
+          OMNI_TEST_EXECUTABLE: ${{ github.workspace }}/build/exercise/${{ matrix.executable }}
         run: python scripts/footage.py --street && node tests/real.mjs --street
       - name: Retain only numeric observations of the public crowd sample on failure
         if: failure() && steps.street.outcome == 'failure' && github.event_name == 'push' && hashFiles('build/public-trace/shibuya.ndjson') != ''
@@ -86,7 +94,7 @@ jobs:
       - name: Exercise packaged executable with real recordings
         if: '!cancelled() && (steps.street.outcome == ''success'' || steps.street.outcome == ''failure'')'
         env:
-          OMNI_TEST_EXECUTABLE: ${{ github.workspace }}/${{ matrix.executable }}
+          OMNI_TEST_EXECUTABLE: ${{ github.workspace }}/build/exercise/${{ matrix.executable }}
         run: python scripts/footage.py && node tests/real.mjs
       - name: Verify archive and compute checksum
         run: python scripts/archive.py ${{ matrix.platform }}

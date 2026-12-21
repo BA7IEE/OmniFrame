@@ -6,16 +6,23 @@ import {
   protocol,
   session,
   nativeTheme,
+  clipboard,
+  powerMonitor,
   dialog,
   type MenuItemConstructorOptions,
 } from 'electron'
 import { join } from 'node:path'
+import { readFile, stat } from 'node:fs/promises'
+import { ActivationStore, verificationKey } from './activation'
+import type { Activation } from '../shared/activation'
 import { serve } from './protocol'
 import { Service } from './service'
 import type { Tick } from '../shared/types'
 import { simpleError } from './files'
 
 const mac = process.platform === 'darwin'
+declare const OMNIFRAME_VERIFICATION_KEY: string
+declare const OMNIFRAME_CONTACT_ID: string
 app.setName('万帧 OmniFrame')
 app.setAppUserModelId('cn.omniframe.desktop')
 app.commandLine.appendSwitch('disable-background-networking')
@@ -185,20 +192,104 @@ if (!app.requestSingleInstanceLock()) {
   app
     .whenReady()
     .then(async () => {
-      core = new Service(() => window!, notify)
-      serve(session.defaultSession, core.db, (id) => core?.thumbnail(id))
+      const license = new ActivationStore(
+        app.getPath('userData'),
+        verificationKey(OMNIFRAME_VERIFICATION_KEY),
+      )
+      let previous: Activation | undefined
+      let flushUntil = 0
+      const refresh = () => {
+        const state = license.status()
+        if (state.active && !core) {
+          core = new Service(
+            () => window!,
+            notify,
+            () => license.status().active,
+          )
+          nativeTheme.themeSource = core.db.prefs.theme
+        }
+        if (previous?.active && !state.active) {
+          flushUntil = Date.now() + 1500
+          core?.suspend()
+        }
+        if (
+          previous &&
+          (state.issue !== previous.issue ||
+            state.serial !== previous.serial ||
+            state.remaining !== previous.remaining) &&
+          window &&
+          !window.isDestroyed()
+        )
+          window.webContents.send('activation:update', state)
+        previous = state
+        return state
+      }
+      refresh()
+      const watch = setInterval(refresh, 1000)
+      watch.unref()
+      powerMonitor.on('resume', refresh)
+      app.once('will-quit', () => {
+        clearInterval(watch)
+        powerMonitor.off('resume', refresh)
+      })
+      serve(
+        session.defaultSession,
+        () => (refresh().active ? core?.db : undefined),
+        (id) => core?.thumbnail(id),
+      )
       installMenu()
+      ipcMain.handle('activation', async (event, action: string, code: unknown) => {
+        if (!trusted(event) || !window) throw Error('无法执行此操作')
+        if (action === 'status') return refresh()
+        if (action === 'install') {
+          license.install(code)
+          return refresh()
+        }
+        if (action === 'copy' && license.machine) {
+          clipboard.writeText(license.machine)
+          return
+        }
+        if (action === 'wechat') {
+          clipboard.writeText(OMNIFRAME_CONTACT_ID)
+          return
+        }
+        if (action === 'file') {
+          const picked = await dialog.showOpenDialog(window, {
+            title: '选择万帧授权文件',
+            properties: ['openFile'],
+            filters: [{ name: '万帧授权文件', extensions: ['oflicense', 'txt'] }],
+          })
+          if (picked.canceled || !picked.filePaths[0]) return null
+          try {
+            const file = picked.filePaths[0]
+            if (!/\.(oflicense|txt)$/i.test(file)) throw Error()
+            const info = await stat(file)
+            if (!info.isFile() || info.size > 4096) throw Error()
+            const text = (await readFile(file, 'utf8')).trim()
+            if (!text.startsWith('OF1.')) throw Error()
+            return text
+          } catch {
+            throw Error('无法读取授权文件，请选择签发的 .oflicense 文件。')
+          }
+        }
+        throw Error('操作不可用')
+      })
       // Only used at window teardown. A queued invoke can lose the final
       // note or seek when the renderer exits immediately afterwards.
       ipcMain.on('flush-workspace', (event, id, view, pending) => {
         try {
-          event.returnValue = !!(trusted(event) && core?.flush(id, view, pending))
+          event.returnValue = !!(
+            trusted(event) &&
+            (refresh().active || Date.now() < flushUntil) &&
+            core?.flush(id, view, pending)
+          )
         } catch {
           event.returnValue = false
         }
       })
       ipcMain.handle('command', async (event, name: string, ...args: unknown[]) => {
-        if (!trusted(event) || !core || !Object.hasOwn(core.methods, name)) throw Error('无法执行此操作')
+        if (!trusted(event) || !refresh().active || !core || !Object.hasOwn(core.methods, name))
+          throw Error('无法执行此操作')
         try {
           const result = await (
             core.methods[name as keyof typeof core.methods] as (...params: unknown[]) => Promise<unknown>
@@ -210,7 +301,12 @@ if (!app.requestSingleInstanceLock()) {
         }
       })
       ipcMain.on('drop', (event, paths: unknown) => {
-        if (trusted(event) && Array.isArray(paths) && paths.every((p) => typeof p === 'string'))
+        if (
+          trusted(event) &&
+          refresh().active &&
+          Array.isArray(paths) &&
+          paths.every((p) => typeof p === 'string')
+        )
           void core?.dropped(paths)
       })
       await createWindow()

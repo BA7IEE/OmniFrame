@@ -226,11 +226,12 @@ export type Methods = {
   stats: () => Promise<{ free: number; cache: number; core: number; location: string }>
   diagnose: () => Promise<string>
 }
-export type Api = Methods & {
-  os: string
-  on: (fn: (event: Tick) => void) => () => void
-  flush: (id: string, view: View, pending?: { id: string; note: string }) => boolean
-}
+export type Api = Methods &
+  import('./activation').LicenseAPI & {
+    os: string
+    on: (fn: (event: Tick) => void) => () => void
+    flush: (id: string, view: View, pending?: { id: string; note: string }) => boolean
+  }
 declare global {
   interface Window {
     omni: Api

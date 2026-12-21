@@ -122,12 +122,14 @@ export class Service {
   constructor(
     public window: () => BrowserWindow,
     public send: (event: Tick) => void,
+    private permitted: () => boolean,
   ) {
     this.db = new Library(join(app.getPath('userData'), 'OmniFrame'))
     this.queue = new Queue(this.db, send)
-    this.export = new Delivery(this.db, send, window)
+    this.export = new Delivery(this.db, send, window, permitted)
   }
   async stage(paths: string[]): Promise<Staged> {
+    if (!this.permitted()) throw Error('请先激活万帧。')
     if (this.scanning) throw Error('正在读取录像，请稍候。')
     const ctrl = new AbortController()
     this.scanning = ctrl
@@ -190,6 +192,7 @@ export class Service {
         if (poster) await writeFile(join(dir, 'poster.jpg'), Buffer.from(poster, 'base64'), { flag: 'wx' })
         paths.add(dictKey(file.path))
       }
+      if (!this.permitted()) throw Error('请先激活万帧。')
       if (!files.length) throw Error('没有新增的可用录像，请检查是否重复导入。')
       this.db.transaction(() => {
         if (!options.batch) this.db.saveProject(project)
@@ -261,7 +264,7 @@ export class Service {
       })
       if (confirm.response !== 1) return null
     }
-    if (!this.db.sources.has(s.id)) return null
+    if (!this.permitted() || !this.db.sources.has(s.id)) return null
     s.path = path
     s.name = basename(path)
     s.mtime = info.mtimeMs
@@ -288,7 +291,7 @@ export class Service {
       cancelId: 0,
       noLink: true,
     })
-    if (question.response !== 1) return false
+    if (question.response !== 1 || !this.permitted()) return false
     for (const s of files) this.queue.stop(s.id)
     const removeProject = !id || this.db.files(batch).length === 1
     this.db.remove(batch, removeProject ? undefined : id)
@@ -524,6 +527,14 @@ export class Service {
     } catch (e) {
       this.send({ type: 'message', text: simpleError(e) === stopped ? '已停止读取' : simpleError(e) })
     }
+  }
+  suspend() {
+    this.scanning?.abort()
+    this.draft.clear()
+    this.queue.pauseAll()
+    this.export.stop()
+    for (const c of this.proxies.values()) c.abort()
+    stopAll()
   }
   close() {
     if (this.closing) return

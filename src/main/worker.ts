@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs'
 const children = new Set<ChildProcessWithoutNullStreams>()
 export const stopped = '操作已停止'
 export function stopAll() {
+  pool.clear()
   for (const p of children) p.kill()
 }
 export type Result = Record<string, any> & { type: string }
