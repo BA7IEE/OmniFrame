@@ -24,6 +24,10 @@
   color: var(--ink);
   font-weight: 650;
 }
+.lock-head small {
+  color: var(--muted);
+  font-size: 12px;
+}
 .lock-main {
   flex: 1;
   display: flex;
@@ -133,7 +137,35 @@
 .activate-form p {
   color: var(--muted);
   font-size: 12px;
+  line-height: 1.65;
   margin: 9px 0 24px;
+}
+.backup-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--accent);
+}
+.device-help h2 {
+  font-size: 20px;
+  margin: 0;
+  color: var(--ink);
+}
+.device-help p {
+  font-size: 14px;
+  line-height: 1.8;
+}
+.device-reference {
+  user-select: all;
+  background: var(--soft);
+  padding: 12px 14px;
+  border-radius: 8px;
+  margin-bottom: 18px;
+}
+.device-help [role='status'] {
+  min-height: 28px;
+  padding-top: 8px;
+  color: var(--muted);
+  font-size: 13px;
 }
 .activate-form textarea {
   font:

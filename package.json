@@ -1,7 +1,7 @@
 {
   "name": "omniframe",
   "productName": "万帧 OmniFrame",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "离线录像检索与复核工作台",
   "main": "dist/main/index.cjs",

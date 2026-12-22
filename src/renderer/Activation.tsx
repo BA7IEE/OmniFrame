@@ -11,6 +11,7 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import type { Activation } from '../shared/activation'
+import { version } from '../../package.json'
 import { api, Busy, Logo, Modal, cn, mac } from './common'
 import { errorText } from './studio'
 import qr from '../../resources/contact/wechat.jpg'
@@ -84,6 +85,8 @@ function Form({ value, refresh, close }: Auth & { close?: () => void }) {
   const [busy, spin] = useState(false)
   const [problem, fail] = useState('')
   const copyCode = async () => {
+    fail('')
+    copy(false)
     try {
       await api.copyMachine()
       copy(true)
@@ -120,6 +123,7 @@ function Form({ value, refresh, close }: Auth & { close?: () => void }) {
       <div className="lic-field">
         <Monitor size={16} />
         本机机器码
+        {value.backup && <span className="backup-label">备用码</span>}
       </div>
       <div className="machine-id">
         <code>{value.machine || '未能读取'}</code>
@@ -128,7 +132,11 @@ function Form({ value, refresh, close }: Auth & { close?: () => void }) {
           {copied ? '已复制' : '复制'}
         </button>
       </div>
-      <p>将机器码发给授权方，获取这台电脑的注册码。</p>
+      <p>
+        {value.backup
+          ? '照常复制给授权方即可。此码仅限本机当前 Windows 账户，换账户后需重新申请。'
+          : '将机器码发给授权方，获取这台电脑的注册码。'}
+      </p>
       <div className="lic-field">
         <KeyRound size={16} />
         <label htmlFor="activation-code">{value.active ? '新注册码' : '注册码'}</label>
@@ -164,11 +172,34 @@ function Form({ value, refresh, close }: Auth & { close?: () => void }) {
 }
 function Locked({ value, refresh }: Auth) {
   const expired = value.issue === 'expired'
+  const [checking, setChecking] = useState(false)
+  const [result, setResult] = useState('')
+  const retry = async () => {
+    if (checking) return
+    setChecking(true)
+    setResult('')
+    try {
+      const next = await api.recheckLicense()
+      refresh(next)
+      if (next.issue === value.issue) setResult('检查后问题仍然存在。')
+    } catch {
+      setResult('检查未完成，请稍后再试。')
+    } finally {
+      setChecking(false)
+    }
+  }
+  const recheck = (
+    <button className={value.machine ? 'secondary' : 'primary large'} disabled={checking} onClick={retry}>
+      {checking ? <Busy /> : <RefreshCw />}
+      {checking ? '正在检查…' : '重新检查'}
+    </button>
+  )
   return (
     <div className="locked-screen">
       <div className={cn('lock-head', mac && 'mac')}>
         <Logo />
         <span>万帧</span> OmniFrame
+        <small>v{version}</small>
       </div>
       <main className="lock-main">
         <div className="lock-layout">
@@ -178,11 +209,11 @@ function Locked({ value, refresh }: Auth) {
             <p className={cn(!expired && value.issue !== 'missing' && 'warning')}>
               {value.issue === 'missing' ? '授权绑定本机。激活和日常使用均可离线完成。' : value.message}
             </p>
-            {['clock', 'storage', 'device'].includes(value.issue) && (
-              <button className="secondary" onClick={() => location.reload()}>
-                <RefreshCw />
-                重新检查
-              </button>
+            {['clock', 'storage'].includes(value.issue) && (
+              <>
+                {recheck}
+                <p role="status">{result}</p>
+              </>
             )}
             <Contact />
             <div className="lock-meta">
@@ -190,7 +221,21 @@ function Locked({ value, refresh }: Auth) {
               机器码不含录像、路径和用户名
             </div>
           </section>
-          <Form value={value} refresh={refresh} />
+          {value.machine ? (
+            <Form value={value} refresh={refresh} />
+          ) : (
+            <div className="activate-form device-help">
+              <h2>未能读取机器码</h2>
+              <p>
+                先点下方按钮重试。如果仍然失败，请把版本号和故障号发给左侧微信。无需发送电脑编号、录像或截图。
+              </p>
+              <div className="device-reference">
+                万帧 {version}　故障号 {value.fault}
+              </div>
+              {recheck}
+              <div role="status">{result}</div>
+            </div>
+          )}
         </div>
         <div className="license-foot">
           <LockKeyhole size={14} />

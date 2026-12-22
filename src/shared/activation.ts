@@ -1,5 +1,7 @@
 export type Activation = {
   machine: string
+  backup: boolean
+  fault?: 'W01' | 'W02' | 'W03' | 'M01'
   active: boolean
   validThrough: string
   recipient: string
@@ -11,6 +13,7 @@ export type Activation = {
 
 export type LicenseAPI = {
   license: () => Promise<Activation>
+  recheckLicense: () => Promise<Activation>
   activate: (code: string) => Promise<Activation>
   copyMachine: () => Promise<void>
   copyWechat: () => Promise<void>

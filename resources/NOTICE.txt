@@ -26,7 +26,7 @@ https://github.com/pyinstaller/pyinstaller
 
 视频组件来自 PyAV 19.1.0 的二进制发行版，使用 pyav-ffmpeg 9.1-2 构建的 FFmpeg 9.1 和 x264、x265 等编解码依赖。万帧没有修改这些组件的源码。FFmpeg 及相关库的条款依实际构建而定，涉及 LGPL、GPL 等不同许可。本软件的激活条件不限制相应第三方开放源代码许可授予的权利。
 在 notices/THIRD-PARTY.txt 中查阅上游版权、许可和免责声明。notices/codec-sources.json 列出对应的上游源码、构建脚本及校验值。本测试版提供独立的源码压缩包和构建说明。正式商用前还需复核组件许可、专利和平台签名要求。
-https://github.com/BA7IEE/OmniFrame/releases/download/v0.2.0-beta.1/OmniFrame-0.2.0-codec-sources.zip
+https://github.com/BA7IEE/OmniFrame/releases/download/v0.2.1-beta.1/OmniFrame-0.2.1-codec-sources.zip
 https://github.com/PyAV-Org/PyAV/tree/v19.1.0
 https://github.com/PyAV-Org/pyav-ffmpeg/tree/9.1-2
 https://ffmpeg.org/legal.html

@@ -1,7 +1,7 @@
-Open-source video components and packaging tools / 万帧 OmniFrame 0.2.0
+Open-source video components and packaging tools / 万帧 OmniFrame 0.2.1
 PyAV 19.1.0 • pyav-ffmpeg 9.1-2 • FFmpeg 9.1
 Upstream copyright and license notices. See the individual source archives for all additional notices and terms.
-https://github.com/BA7IEE/OmniFrame/releases/tag/v0.2.0-beta.1
+https://github.com/BA7IEE/OmniFrame/releases/tag/v0.2.1-beta.1
 
 ==========================================================================
 

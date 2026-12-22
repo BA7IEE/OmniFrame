@@ -15,10 +15,10 @@ await writeFile(
 export const dir = join(output, 'profile')
 export const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-export async function start({ size = [1440, 900], activate = true } = {}) {
-  const packaged = process.env.OMNI_TEST_EXECUTABLE && resolve(process.env.OMNI_TEST_EXECUTABLE)
-  const args = ['--user-data-dir=' + dir, '--mute-audio', '--no-first-run']
-  if (!packaged) args.push(resolve('.'))
+export async function start({ size = [1440, 900], activate = true, entry, profile = dir } = {}) {
+  const packaged = !entry && process.env.OMNI_TEST_EXECUTABLE && resolve(process.env.OMNI_TEST_EXECUTABLE)
+  const args = ['--user-data-dir=' + profile, '--mute-audio', '--no-first-run']
+  if (!packaged) args.push(resolve(entry || '.'))
   const env = { ...process.env }
   delete env.ELECTRON_RUN_AS_NODE
   const app = await electron.launch({ args, env, executablePath: packaged || undefined, timeout: 30000 })
@@ -58,7 +58,7 @@ export async function start({ size = [1440, 900], activate = true } = {}) {
     // The byte-range stream of an open video can stay active on a paused frame.
     await page.waitForLoadState('networkidle', { timeout: 1600 }).catch(() => {})
     const path = await app.evaluate(({ app }) => app.getPath('userData'))
-    assert.equal(await realpath(path), await realpath(dir), 'test requires isolated user data')
+    assert.equal(await realpath(path), await realpath(profile), 'test requires isolated user data')
     if (activate) {
       await activateForTest(page)
       await page.locator('.topbar').waitFor({ timeout: 8000 })

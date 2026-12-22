@@ -49,6 +49,7 @@ try {
   await page.locator('.qr-large').waitFor({ state: 'detached' })
   const st = await page.evaluate(() => window.omni.license())
   assert.equal(st.issue, 'missing')
+  assert.equal(st.backup, false, 'Normal shipping install must use the original identifier')
   assert.match(st.machine, /^OF(-[A-F0-9]{4}){7}$/)
   await page.getByLabel('注册码', { exact: true }).fill(ticket(st.machine))
   await page.getByRole('button', { name: '激活并进入' }).click()

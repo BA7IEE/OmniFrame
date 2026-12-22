@@ -38,6 +38,7 @@ const api: Api = {
   ...commands,
   os: process.platform,
   license: () => ipcRenderer.invoke('activation', 'status'),
+  recheckLicense: () => ipcRenderer.invoke('activation', 'recheck'),
   activate: (code) => ipcRenderer.invoke('activation', 'install', code),
   copyMachine: () => ipcRenderer.invoke('activation', 'copy'),
   copyWechat: () => ipcRenderer.invoke('activation', 'wechat'),

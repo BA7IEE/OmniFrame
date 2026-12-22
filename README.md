@@ -2,16 +2,18 @@
 
 在 Windows 和 macOS 上整理本地录像。先看按时间排列的动态抓拍，点一张，回到原片核对前后经过。
 
-[下载好友测试版](https://github.com/BA7IEE/OmniFrame/releases/tag/v0.2.0-beta.1) · [使用手册](docs/使用手册.md) · [开发与构建](docs/开发与构建.md) · [公开实拍用例](tests/SOURCES.md) · [云端构建记录](https://github.com/BA7IEE/OmniFrame/actions/workflows/desktop.yml)
+[下载好友测试版](https://github.com/BA7IEE/OmniFrame/releases/tag/v0.2.1-beta.1) · [使用手册](docs/使用手册.md) · [开发与构建](docs/开发与构建.md) · [公开实拍用例](tests/SOURCES.md) · [云端构建记录](https://github.com/BA7IEE/OmniFrame/actions/workflows/desktop.yml)
 
-**0.2.0 离线授权版**　支持 Windows x64 和 Apple 芯片 Mac。打开官方包，复制机器码，联系激活页上的微信申请有到期日的注册码。一台电脑一份授权，离线核验。在设置里查看期限、续期。不要公开发送机器码、注册码或录像。
+**0.2.1 离线授权版**　支持 Windows x64 和 Apple 芯片 Mac。打开官方包，复制机器码，联系激活页上的微信申请有到期日的注册码。一台电脑一份授权，离线核验。在设置里查看期限、续期。不要公开发送机器码、注册码或录像。
+
+**旧版 Windows 读不到机器码时**，先完全退出万帧，把下方免安装 ZIP 完整解压到新文件夹，运行里面的 `OmniFrame.exe`，确认左上角显示 v0.2.1。首次使用时如果系统标识仍不可读，软件会自动尝试生成备用码。照常复制申请授权即可。已有授权不会自动换码，点「重新检查」可以重新读取。
 
 | 电脑 | 推荐下载 | 备用下载 |
 | --- | --- | --- |
-| Windows x64 | [安装版](https://github.com/BA7IEE/OmniFrame/releases/download/v0.2.0-beta.1/OmniFrame-0.2.0-win-x64-setup.exe) | [免安装 ZIP](https://github.com/BA7IEE/OmniFrame/releases/download/v0.2.0-beta.1/OmniFrame-0.2.0-win-x64.zip) |
-| Apple 芯片 Mac，macOS 14 或更高 | [拖放安装 DMG](https://github.com/BA7IEE/OmniFrame/releases/download/v0.2.0-beta.1/OmniFrame-0.2.0-mac-arm64.dmg) | [应用 ZIP](https://github.com/BA7IEE/OmniFrame/releases/download/v0.2.0-beta.1/OmniFrame-0.2.0-mac-arm64.zip) |
+| Windows x64 | [安装版](https://github.com/BA7IEE/OmniFrame/releases/download/v0.2.1-beta.1/OmniFrame-0.2.1-win-x64-setup.exe) | [免安装 ZIP](https://github.com/BA7IEE/OmniFrame/releases/download/v0.2.1-beta.1/OmniFrame-0.2.1-win-x64.zip) |
+| Apple 芯片 Mac，macOS 14 或更高 | [拖放安装 DMG](https://github.com/BA7IEE/OmniFrame/releases/download/v0.2.1-beta.1/OmniFrame-0.2.1-mac-arm64.dmg) | [应用 ZIP](https://github.com/BA7IEE/OmniFrame/releases/download/v0.2.1-beta.1/OmniFrame-0.2.1-mac-arm64.zip) |
 
-只需下一个文件，内含识别模型。[核对文件校验值](https://github.com/BA7IEE/OmniFrame/releases/download/v0.2.0-beta.1/SHA256SUMS.txt)。测试版还没有 Windows 商业签名或 Apple 开发者签名与公证。系统安全策略可能限制打开。遇到恶意软件、文件损坏或单位策略提示，请停下并反馈。初次试用请用不敏感、获准使用的短视频。
+只需下一个文件，内含识别模型。[核对文件校验值](https://github.com/BA7IEE/OmniFrame/releases/download/v0.2.1-beta.1/SHA256SUMS.txt)。测试版还没有 Windows 商业签名或 Apple 开发者签名与公证。系统安全策略可能限制打开。遇到恶意软件、文件损坏或单位策略提示，请停下并反馈。初次试用请用不敏感、获准使用的短视频。
 
 ## 这次想找什么？
 

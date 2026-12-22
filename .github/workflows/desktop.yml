@@ -67,6 +67,10 @@ jobs:
       - name: Package test copy on native runner
         run: |
           python scripts/prepare.py ${{ matrix.platform }} && node scripts/icon.mjs && npm run package -- ${{ matrix.platform }} --integration
+      - name: Check machine codes on restricted desktops and retry after access returns
+        env:
+          OMNI_TEST_EXECUTABLE: ${{ github.workspace }}/build/exercise/${{ matrix.executable }}
+        run: node tests/device.mjs
       - name: Activate offline, expire during a job, renew and finish
         env:
           OMNI_TEST_EXECUTABLE: ${{ github.workspace }}/build/exercise/${{ matrix.executable }}

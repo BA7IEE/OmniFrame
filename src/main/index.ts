@@ -7,13 +7,15 @@ import {
   session,
   nativeTheme,
   clipboard,
+  safeStorage,
   powerMonitor,
   dialog,
   type MenuItemConstructorOptions,
 } from 'electron'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { readFile, stat } from 'node:fs/promises'
 import { ActivationStore, verificationKey } from './activation'
+import { nativeCode, readDevice } from './device'
 import type { Activation } from '../shared/activation'
 import { serve } from './protocol'
 import { Service } from './service'
@@ -192,10 +194,27 @@ if (!app.requestSingleInstanceLock()) {
   app
     .whenReady()
     .then(async () => {
-      const license = new ActivationStore(
-        app.getPath('userData'),
-        verificationKey(OMNIFRAME_VERIFICATION_KEY),
-      )
+      const dir = app.getPath('userData')
+      const key = verificationKey(OMNIFRAME_VERIFICATION_KEY)
+      const python = app.isPackaged
+        ? join(process.resourcesPath, 'engine', 'python.exe')
+        : join(app.getAppPath(), '.venv', 'Scripts', 'python.exe')
+      // Keep the backup out of roaming profiles. Isolated runs own their entire profile.
+      const local = process.env.LOCALAPPDATA
+      const localDir =
+        local && isAbsolute(local) && !app.commandLine.hasSwitch('user-data-dir')
+          ? join(local, 'OmniFrame')
+          : dir
+      const identify = () =>
+        readDevice({
+          dir,
+          localDir,
+          platform: process.platform,
+          protection: safeStorage,
+          native: () => nativeCode(process.platform, python),
+        })
+      let license = new ActivationStore(dir, key, await identify())
+      let checking: Promise<Activation> | undefined
       let previous: Activation | undefined
       let flushUntil = 0
       const refresh = () => {
@@ -215,6 +234,8 @@ if (!app.requestSingleInstanceLock()) {
         if (
           previous &&
           (state.issue !== previous.issue ||
+            state.machine !== previous.machine ||
+            state.fault !== previous.fault ||
             state.serial !== previous.serial ||
             state.remaining !== previous.remaining) &&
           window &&
@@ -223,6 +244,17 @@ if (!app.requestSingleInstanceLock()) {
           window.webContents.send('activation:update', state)
         previous = state
         return state
+      }
+      const recheck = async () => {
+        const before = refresh()
+        if (before.issue === 'device' || before.issue === 'storage') {
+          const device = await identify()
+          // Never discard a concurrent activation or reset an in-memory clock check.
+          const latest = refresh()
+          if (latest.issue === before.issue && latest.machine === before.machine)
+            license = new ActivationStore(dir, key, device)
+        }
+        return refresh()
       }
       refresh()
       const watch = setInterval(refresh, 1000)
@@ -241,16 +273,22 @@ if (!app.requestSingleInstanceLock()) {
       ipcMain.handle('activation', async (event, action: string, code: unknown) => {
         if (!trusted(event) || !window) throw Error('无法执行此操作')
         if (action === 'status') return refresh()
+        if (action === 'recheck') {
+          checking ??= recheck().finally(() => {
+            checking = undefined
+          })
+          return checking
+        }
         if (action === 'install') {
           license.install(code)
           return refresh()
         }
         if (action === 'copy' && license.machine) {
-          clipboard.writeText(license.machine)
+          await clipboard.writeText(license.machine)
           return
         }
         if (action === 'wechat') {
-          clipboard.writeText(OMNIFRAME_CONTACT_ID)
+          await clipboard.writeText(OMNIFRAME_CONTACT_ID)
           return
         }
         if (action === 'file') {

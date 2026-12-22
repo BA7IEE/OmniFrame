@@ -41,7 +41,7 @@ with zipfile.ZipFile(archive) as stream:
         if not any(name.endswith(suffix) for name in entries):
             raise SystemExit('Missing component '+suffix)
     if any(name.lower().endswith(('.mp4','.mov','.avi','.mkv','.webm','.m4v','.sqlite','.ndjson','.env',
-                                   'activation.json','authority.dat','.ofvault','.oflicense','.pem','.key','.der'))
+                                   'activation.json','authority.dat','device-v1.bin','.ofvault','.oflicense','.pem','.key','.der'))
            for name in entries):
         raise SystemExit('Unexpected media or data in app image')
 with archive.open('rb') as file:

@@ -1,44 +1,11 @@
 /** Offline validation. No signing material or runtime key selectors are shipped. */
-import { createHash, createPublicKey, randomUUID, verify, type KeyObject } from 'node:crypto'
+import { createPublicKey, randomUUID, verify, type KeyObject } from 'node:crypto'
 import { readFileSync, statSync, writeFileSync, renameSync, unlinkSync, mkdirSync } from 'node:fs'
-import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
+import type { Device } from './device'
 import { dayMs, beijingDay, midnightAfter, type Activation } from '../shared/activation'
 
 const skew = 5 * 60 * 1000
-const take = (value: string, n: number) =>
-  createHash('sha256').update(value).digest('hex').slice(0, n).toUpperCase()
-export function machineFromId(platform: string, raw: string) {
-  const value = raw.trim().replace(/-/g, '').toUpperCase()
-  if (!/^[0-9A-F]{32}$/.test(value) || /^([0F])\1+$/.test(value)) return ''
-  const data = take('OmniFrame/device/v1/' + platform + '/' + value, 24)
-  return 'OF-' + data.match(/.{4}/g)!.join('-') + '-' + take('OF/' + data, 4)
-}
-export function machineCode() {
-  const run = (path: string, args: string[]) =>
-    execFileSync(path, args, { encoding: 'utf8', windowsHide: true, timeout: 4500, maxBuffer: 1024 * 1024 })
-  try {
-    if (process.platform === 'darwin') {
-      const raw = run('/usr/sbin/ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice'])
-      return machineFromId('mac', raw.match(/"IOPlatformUUID"\s*=\s*"([0-9a-f-]+)"/i)?.[1] || '')
-    }
-    if (process.platform === 'win32') {
-      const reg = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'reg.exe')
-      const raw = run(reg, [
-        'query',
-        'HKLM\\SOFTWARE\\Microsoft\\Cryptography',
-        '/v',
-        'MachineGuid',
-        '/reg:64',
-      ])
-      return machineFromId('win', raw.match(/MachineGuid\s+REG_SZ\s+\{?([0-9a-f-]+)\}?/i)?.[1] || '')
-    }
-  } catch {
-    /* a transient OS error should not change the customer's machine code */
-  }
-  return ''
-}
-
 export function verificationKey(spki: string) {
   const key = createPublicKey({ key: Buffer.from(spki, 'base64'), type: 'spki', format: 'der' })
   if (key.asymmetricKeyType !== 'ed25519') throw Error('授权组件不完整')
@@ -53,9 +20,15 @@ const errors: Record<Issue, string> = {
   expired: '授权已到期。续期后可继续使用本机的任务和标注。',
   clock: '系统时间异常。请校准电脑的日期和时间后再试。',
   machine: '注册码属于另一台电脑。请用这里显示的机器码申请授权。',
-  device: '暂时读不到这台电脑的机器标识。请重启软件，或联系管理员检查系统权限。',
+  device: '暂时读不到这台电脑的机器标识。请重新检查。',
   storage: '授权记录无法读写。请检查本机可用空间和用户目录的写入权限。',
   '': '',
+}
+const deviceErrors = {
+  W01: '暂时读不到原机器标识，原授权已保留。请用原来的 Windows 账户重新检查。',
+  W02: '无法使用 Windows 的账户保护功能。请确认已登录原来的账户，再重新检查。',
+  W03: '无法读写本机的备用码。请检查当前账户的本地存储权限和剩余空间。',
+  M01: '暂时读不到这台 Mac 的机器标识。请稍后重新检查。',
 }
 function decode(input: unknown, key: KeyObject): Decoded | undefined {
   if (typeof input !== 'string' || input.length > 4096) return
@@ -98,6 +71,10 @@ function decode(input: unknown, key: KeyObject): Decoded | undefined {
 
 /** A small, separate record lets a renewal work even before opening the media database. */
 export class ActivationStore {
+  private readonly device: Device
+  get machine() {
+    return this.device.machine
+  }
   private current?: Decoded
   private record: string
   private high = 0
@@ -106,8 +83,9 @@ export class ActivationStore {
   constructor(
     private dir: string,
     private key: KeyObject,
-    public machine = machineCode(),
+    device: Device | string,
   ) {
+    this.device = typeof device === 'string' ? { machine: device } : device
     this.record = join(dir, 'activation.json')
     try {
       if (statSync(this.record).size > 8192) {
@@ -172,7 +150,9 @@ export class ActivationStore {
       active: !issue,
       machine: this.machine,
       issue,
-      message: errors[issue],
+      backup: !!this.device.backup,
+      fault: this.device.fault,
+      message: this.device.fault ? deviceErrors[this.device.fault] : errors[issue],
       validThrough,
       serial: matches ? grant.serial : '',
       recipient: matches ? grant.recipient : '',
